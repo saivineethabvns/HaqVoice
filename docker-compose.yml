@@ -1,0 +1,16 @@
+services:
+  haqvoice:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_PATH: /data/haqvoice.db
+    volumes:
+      - haqvoice-data:/data
+    restart: unless-stopped
+
+volumes:
+  haqvoice-data:
