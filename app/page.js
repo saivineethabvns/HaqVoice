@@ -99,6 +99,7 @@ export default function WorkerPage() {
   const [error, setError] = useState("");
   const [listeningAns, setListeningAns] = useState(false);
   const [noVoice, setNoVoice] = useState(false);
+  const [viaAi, setViaAi] = useState(false);
   const [share, setShare] = useState(null); // { entryId, contractorName, link?: { path, expiresAt }, copied }
 
   // Refs hold the conversation state so the async voice loop always sees the latest values.
@@ -226,12 +227,14 @@ export default function WorkerPage() {
 
       // idle or "ask": a new sentence, or the answer to a follow-up question.
       if (stageNow === "idle") sourceRef.current = { text, source };
+      setViaAi(false);
       const { data } = await post("/api/parse", {
         text, alternatives, workerId, today,
         hint: hintRef.current ?? undefined,
         draft: stageNow === "ask" ? draftRef.current : undefined,
       });
 
+      setViaAi(data.source === "llm");
       if (data.state === "balance") {
         resetConversation();
         if (data.summary) setSummary(data.summary);
@@ -437,7 +440,7 @@ export default function WorkerPage() {
         )}
 
         {heard && !live ? <p className="heard">{t.heard}: “{heard}”</p> : null}
-        {reply ? <div className="reply"><div className="hi">{reply[lang]}</div>{lang !== "en" ? <div className="en">{reply.en}</div> : null}</div> : null}
+        {reply ? <div className="reply">{viaAi ? <div className="ai-badge">✨ {t.aiNote}</div> : null}<div className="hi">{reply[lang]}</div>{lang !== "en" ? <div className="en">{reply.en}</div> : null}</div> : null}
         {error ? <p className="error" role="alert">{error}</p> : null}
         {listeningAns ? <p className="listening-note">{ui.listenYn}</p> : null}
 

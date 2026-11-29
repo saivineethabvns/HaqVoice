@@ -45,6 +45,19 @@ Without Docker: `npm install && npm run dev`. Tests: `npm test`.
 a workday's wage counts once (never hours × rate); only **confirmed** entries make the balance; **pending** entries are
 shown separately as worker-reported; **disputed** entries stay visible but are not counted; balances are **per contractor**.
 
+## Optional AI help (off by default)
+
+The app needs no keys. If you set `ANTHROPIC_API_KEY` (see `.env.example`), a language model is used **only** for a new
+sentence the built-in rules could not understand, for example unusual mixed-language phrasing ([lib/llm.js](lib/llm.js)).
+
+- The model only **extracts** facts, as a forced tool call. It never saves anything, never calculates a balance and never
+  decides a status.
+- Everything it returns is **checked in code**: a number is accepted only if the worker actually said it, the contractor must
+  be a known one, and dates are worked out by the server. Anything missing is asked about.
+- The worker still hears the read-back and must say yes before anything is saved. The screen shows "Understood with AI".
+- **Privacy:** only the spoken sentence and the contractor names are sent. Not the worker's name or any stored record.
+- On any error or timeout the app silently uses its normal "please say it again" reply.
+
 ## Dependencies and failure modes
 
 - **Browser speech recognition** needs Chrome or Edge and internet (Chrome sends audio to Google's service). If the mic is
@@ -59,8 +72,9 @@ shown separately as worker-reported; **disputed** entries stay visible but are n
 - **No login.** Anyone can pick a worker or contractor in the dropdown. A pilot would use phone OTP.
 - **The confirmation link is the contractor's only credential**, so anyone with the link can answer. A pilot would add OTP.
 - **WhatsApp sharing is a `wa.me` link** that opens WhatsApp with a prefilled message. Nothing is sent by the server.
-- **The parser is rules, not a language model.** It handles the phrasings in the tests; unusual sentences get a
-  "please say it again" question. A model could replace it behind the same `understand()` function.
+- **The parser is rules by default.** It handles the phrasings in the tests; unusual sentences get a
+  "please say it again" question, unless the optional AI help above is switched on. The AI path is tested with a fake
+  model only; it has not been run against the live API.
 - **Telugu and Hindi wording was written without a native-speaker review.**
 - **Demo data is seeded**: three workers (Hindi, Telugu, English) and two contractors (Raju, Suresh).
   If the database schema changes, the demo database is rebuilt from the seed.

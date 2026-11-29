@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseYesNo } from "@/lib/parser";
-import { understand, answerConfirm } from "@/lib/dialog";
+import { understand, answerConfirm, stateFor } from "@/lib/dialog";
+import { interpretWithLlm } from "@/lib/llm";
 import { balanceMessage } from "@/lib/messages";
 import { getDb } from "@/lib/db";
 import { listContractors, summarise } from "@/lib/ledger";
@@ -40,7 +41,15 @@ export async function POST(req) {
 
   const alternatives = Array.isArray(body.alternatives) ? body.alternatives.slice(0, 5).map((a) => String(a).slice(0, 400)) : [];
   const hint = ["work", "payment", "balance"].includes(body.hint) ? body.hint : undefined;
-  const out = understand({ text, alternatives, draft: body.draft, contractors, today, hint });
+  let out = understand({ text, alternatives, draft: body.draft, contractors, today, hint });
+  out.source = "rules";
+
+  // Optional AI fallback: only for a NEW sentence the rules could not understand, and only if a key is configured.
+  // It extracts facts; the same checks, the read-back and the worker's "yes" still apply before anything is saved.
+  if (out.state === "unknown" && !body.draft) {
+    const llm = await interpretWithLlm({ text, contractors, hint, today });
+    if (llm) out = { ...stateFor(llm, today), source: "llm" };
+  }
 
   if (out.state === "balance") {
     const summary = summarise(db, worker.id);

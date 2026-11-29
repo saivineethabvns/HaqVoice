@@ -182,3 +182,5 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--saffron); outli
   .big-actions { grid-template-columns: 1fr; }
   .big { grid-auto-flow: column; justify-content: center; gap: 10px; font-size: 18px; }
 }
+
+.ai-badge { display: inline-block; margin-bottom: 8px; padding: 3px 12px; border-radius: 999px; background: #e8e4fb; color: #3a2d8f; font-size: 13px; font-weight: 700; }
