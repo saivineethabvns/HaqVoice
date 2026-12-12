@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LANGS } from "../../lib/messages";
 import { LOGIN_MSG } from "../../lib/nav";
@@ -8,102 +9,76 @@ import { useLang } from "../lang";
 import { useWorker } from "../worker";
 import { SpeakButton } from "../assist";
 import { speak } from "../speech";
-import { BackspaceIcon, SpeakerIcon, CheckIcon } from "../icons";
-
-const COLORS = ["#E87B06", "#087C57", "#3b5bdb", "#8a3ffc"];
+import { MicIcon } from "../icons";
 
 export default function LoginPage() {
   const router = useRouter();
   const { lang, setLang, t } = useLang();
-  const { workers, worker, login, authReady } = useWorker();
-  const [picked, setPicked] = useState(null);
-  const [pin, setPin] = useState("");
-  const [msg, setMsg] = useState("");
+  const { role, login, authReady } = useWorker();
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [shake, setShake] = useState(false);
-  const recog = LANGS[lang].recog;
-  const say = (m) => speak(m[lang], recog);
-  const langRef = useRef(lang);
-  langRef.current = lang;
 
-  useEffect(() => { if (authReady && worker) router.replace("/"); }, [authReady, worker, router]);
+  useEffect(() => { if (authReady && role) router.replace(role === "contractor" ? "/contractor" : "/"); }, [authReady, role, router]);
 
-  function pickWorker(w) {
-    setPicked(w);
-    setPin("");
-    setMsg("");
-    say(LOGIN_MSG.enterPin(w.name.split(" ")[0]));
-  }
-
-  async function press(d) {
-    if (busy || pin.length >= 4) return;
-    navigator.vibrate?.(15);
-    speak(d, recog);
-    const next = pin + d;
-    setPin(next);
-    if (next.length < 4) return;
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    if (phone.replace(/\D/g, "").length < 10) { fail(t.errPhone); return; }
+    if (!password) { fail(t.errPw); return; }
     setBusy(true);
-    const r = await login(picked.id, next);
+    const r = await login(phone, password);
     if (r.ok) {
-      setLang(r.worker.language);
-      speak(LOGIN_MSG.welcome(r.worker.name.split(" ")[0])[r.worker.language], LANGS[r.worker.language].recog);
-      router.replace("/");
-      return;
+      const l = r.role === "worker" ? r.user.language : lang;
+      if (r.role === "worker") setLang(l);
+      speak(LOGIN_MSG.welcome(r.user.name.split(" ")[0])[l], LANGS[l].recog);
+      return; // the provider redirects once the session is set
     }
-    setShake(true);
-    setTimeout(() => setShake(false), 500);
-    setPin("");
-    setMsg(r.locked ? t.pinLocked : t.pinWrong);
-    speak((r.locked ? LOGIN_MSG.locked : LOGIN_MSG.wrong)[langRef.current], recog);
     setBusy(false);
+    fail(r.locked ? t.errLocked : r.error === "network" ? t.errNet : r.error === "phone" ? t.errPhone : t.errLogin);
+  }
+  function fail(msg) {
+    setError(msg);
+    speak(msg, LANGS[lang].recog);
   }
 
   return (
-    <div className="stack login">
-      <div className="page-head">
-        <div>
-          <h1>{picked ? t.pinTitle : t.loginTitle}</h1>
-          <p>{picked ? t.pinSub : t.loginSub}</p>
+    <div className="auth-wrap">
+      <form className="card auth-card" onSubmit={submit} noValidate>
+        <div className="auth-head">
+          <span className="logo auth-logo" aria-hidden="true"><MicIcon size={28} /></span>
+          <div>
+            <h1>{t.loginTitle}</h1>
+            <p className="muted">{t.loginSub}</p>
+          </div>
+          <SpeakButton msg={LOGIN_MSG.login} size={22} className="big" />
         </div>
-        <button type="button" className="ghost pulse" onClick={() => say(picked ? LOGIN_MSG.enterPin(picked.name.split(" ")[0]) : LOGIN_MSG.pickWorker)} title={t.hearInstructions} aria-label={t.hearInstructions}>
-          <SpeakerIcon size={26} />
-        </button>
-      </div>
 
-      {!picked ? (
-        <section className="login-tiles" aria-label={t.loginTitle}>
-          {workers.map((w, i) => (
-            <div key={w.id} className="login-tile">
-              <button type="button" className="lt-main" onClick={() => pickWorker(w)}>
-                <span className="lt-avatar" style={{ background: COLORS[i % COLORS.length] }} aria-hidden="true">{w.name.slice(0, 1)}</span>
-                <strong>{w.name}</strong>
-                <small>{LANGS[w.language].label}</small>
-              </button>
-              <SpeakButton msg={w.name} size={22} className="big" />
-            </div>
-          ))}
-        </section>
-      ) : (
-        <section className="card center pin-card">
-          <div className="lt-avatar sm" style={{ background: COLORS[workers.findIndex((w) => w.id === picked.id) % COLORS.length] }} aria-hidden="true">{picked.name.slice(0, 1)}</div>
-          <strong className="pin-name">{picked.name}</strong>
-          <div className={`pin-dots ${shake ? "shake" : ""}`} role="img" aria-label={`${pin.length} / 4`}>
-            {[0, 1, 2, 3].map((i) => <span key={i} className={i < pin.length ? "on" : ""} />)}
+        <label className="field">
+          {t.mobile}
+          <div className="phone-row"><span>+91</span>
+            <input type="tel" inputMode="numeric" autoComplete="username" maxLength={14} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98765 43210" />
           </div>
-          {msg ? <p className="error" role="alert">{msg}</p> : <p className="muted">&nbsp;</p>}
-          <div className="keypad">
-            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} type="button" onClick={() => press(d)} disabled={busy}>{d}</button>)}
-            <button type="button" className="k-alt" onClick={() => { setPicked(null); setPin(""); setMsg(""); }} aria-label={t.back}>←</button>
-            <button type="button" onClick={() => press("0")} disabled={busy}>0</button>
-            <button type="button" className="k-alt" onClick={() => setPin((p) => p.slice(0, -1))} aria-label="Delete" disabled={busy}><BackspaceIcon size={26} /></button>
+        </label>
+        <label className="field">
+          {t.password}
+          <div className="pw-row">
+            <input type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button type="button" className="pw-toggle" onClick={() => setShow((v) => !v)}>{show ? t.hidePw : t.showPw}</button>
           </div>
-        </section>
-      )}
+        </label>
 
-      <details className="card demo-note">
-        <summary>{t.demoPins}</summary>
-        <p>Ramesh <b>1111</b> · Lakshmi <b>2222</b> · Daniel <b>3333</b></p>
-      </details>
+        {error ? <p className="error" role="alert">{error}</p> : null}
+        <button type="submit" className="auth-submit" disabled={busy}>{busy ? t.signingIn : t.loginBtn}</button>
+        <p className="auth-alt">{t.noAccount} <Link href="/signup">{t.createAccount}</Link></p>
+
+        <details className="demo-note">
+          <summary>{t.demoPins}</summary>
+          <p>Ramesh (हिन्दी) <b>9000000001</b><br />Lakshmi (తెలుగు) <b>9000000002</b><br />Daniel (English) <b>9000000003</b><br />Contractor Raju <b>9100000001</b> · Suresh <b>9100000002</b></p>
+        </details>
+      </form>
     </div>
   );
 }

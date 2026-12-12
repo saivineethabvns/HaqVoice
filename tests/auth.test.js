@@ -1,37 +1,56 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hashPin, verifyPin, makeSession, readSession, checkLock, recordFail, clearFails } from "../lib/auth.js";
-import { openMemoryDb } from "../lib/db.js";
+import { hashPassword, verifyPassword, normalizePhone, validateRegistration, makeSession, readSession, checkLock, recordFail, clearFails } from "../lib/auth.js";
+import { openMemoryDb, DEMO_PASSWORD } from "../lib/db.js";
 
-test("PIN hashing", () => {
-  const h = hashPin("1234");
-  assert.ok(verifyPin("1234", h));
-  assert.ok(!verifyPin("1235", h));
-  assert.ok(!verifyPin("12", h));
-  assert.ok(!verifyPin("1234", null));
+test("password hashing", () => {
+  const h = hashPassword("correct horse");
+  assert.ok(verifyPassword("correct horse", h));
+  assert.ok(!verifyPassword("wrong", h));
+  assert.ok(!verifyPassword("", h));
+  assert.ok(!verifyPassword("x", null));
 });
 
-test("session cookie is signed and expires", () => {
+test("phone numbers are normalised", () => {
+  assert.equal(normalizePhone("98765 43210"), "9876543210");
+  assert.equal(normalizePhone("+91 98765-43210"), "9876543210");
+  assert.equal(normalizePhone("09876543210"), "9876543210");
+  assert.equal(normalizePhone("12345"), null);
+  assert.equal(normalizePhone("5876543210"), null);
+});
+
+test("registration validation", () => {
+  const ok = validateRegistration({ role: "worker", name: "Sita Devi", phone: "9876543210", password: "longenough", language: "te" });
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.value.language, "te");
+  const bad = validateRegistration({ role: "admin", name: "S", phone: "1", password: "short" });
+  assert.deepEqual(bad.errors.sort(), ["name", "password", "phone", "role"]);
+});
+
+test("session cookie is signed, carries the role, and expires", () => {
   const now = 1_000_000;
-  const c = makeSession(7, now);
-  assert.equal(readSession(c, now + 1000), 7);
-  assert.equal(readSession(c.replace(/^7/, "8"), now + 1000), null); // forged worker id
+  const c = makeSession("worker", 7, now);
+  assert.deepEqual(readSession(c, now + 1000), { role: "worker", id: 7 });
+  assert.equal(readSession(c.replace(/^worker/, "contractor"), now + 1000), null); // role swap is detected
+  assert.equal(readSession(c.replace(".7.", ".8."), now + 1000), null); // forged id
   assert.equal(readSession(c, now + 13 * 3600 * 1000), null); // expired
   assert.equal(readSession("", now), null);
   assert.equal(readSession("garbage", now), null);
 });
 
-test("five wrong PINs lock that worker for a minute", () => {
+test("five wrong passwords lock that account for a minute", () => {
   const now = 5_000;
-  for (let i = 0; i < 5; i++) recordFail(99, now);
-  assert.ok(checkLock(99, now + 1000) > 0);
-  assert.equal(checkLock(99, now + 61_000), 0);
-  clearFails(99);
+  for (let i = 0; i < 5; i++) recordFail("9999999999", now);
+  assert.ok(checkLock("9999999999", now + 1000) > 0);
+  assert.equal(checkLock("9999999999", now + 61_000), 0);
+  clearFails("9999999999");
 });
 
-test("seeded demo workers can log in with their PINs", () => {
+test("seeded demo accounts can log in", () => {
   const db = openMemoryDb();
-  const r = db.prepare("SELECT pin_hash FROM workers WHERE name = 'Ramesh Kumar'").get();
-  assert.ok(verifyPin("1111", r.pin_hash));
-  assert.ok(!verifyPin("0000", r.pin_hash));
+  const w = db.prepare("SELECT password_hash FROM workers WHERE phone = '9000000001'").get();
+  const c = db.prepare("SELECT password_hash FROM contractors WHERE phone = '9100000001'").get();
+  assert.ok(verifyPassword(DEMO_PASSWORD, w.password_hash));
+  assert.ok(verifyPassword(DEMO_PASSWORD, c.password_hash));
+  assert.ok(!verifyPassword("nope", w.password_hash));
 });

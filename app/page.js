@@ -69,7 +69,7 @@ export default function WorkerPage() {
 
   const router = useRouter();
   const { assist } = useAssist();
-  const { workers, workerId, worker, entries, summary, setSummary, refresh, ready } = useWorker();
+  const { workerId, worker, entries, summary, setSummary, refresh, ready } = useWorker();
   const [phase, setPhase] = useState("idle"); // idle | listening | thinking | confirming
   const [stage, setStageState] = useState("idle"); // idle | ask | confirm | share
   const [heard, setHeard] = useState("");

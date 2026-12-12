@@ -13,23 +13,24 @@ import { LogoutIcon, SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, HelpI
 
 function useNav() {
   const { t } = useLang();
+  const { role } = useWorker();
+  if (role === "contractor") return [{ href: "/contractor", label: t.navContractor, Icon: BriefcaseIcon }];
   return [
     { href: "/", label: t.navHome, Icon: HomeIcon },
     { href: "/records", label: t.navRecords, Icon: ListIcon },
     { href: "/wages", label: t.navWages, Icon: WalletIcon },
     { href: "/help", label: t.navHelp, Icon: HelpIcon },
-    { href: "/contractor", label: t.navContractor, Icon: BriefcaseIcon },
   ];
 }
 
 export function Header() {
   const path = usePathname();
   const { lang, setLang, t } = useLang();
-  const { worker, workerId, logout } = useWorker();
+  const { user, role, logout } = useWorker();
   const nav = useNav();
   const { assist, setAssist } = useAssist();
-  const workerArea = !path.startsWith("/contractor") && !path.startsWith("/confirm") && !path.startsWith("/login");
-  const showNav = !path.startsWith("/login") && !path.startsWith("/confirm") && (workerId || path.startsWith("/contractor"));
+  const authPage = path.startsWith("/login") || path.startsWith("/signup") || path.startsWith("/confirm");
+  const showNav = !authPage && !!role;
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -48,10 +49,10 @@ export function Header() {
           ))}
         </nav>
         <div className="top-controls">
-          {workerArea && worker ? (
+          {user && !authPage ? (
             <div className="whoami">
-              <span className="sw-avatar" aria-hidden="true">{worker.name.slice(0, 1)}</span>
-              <span className="who-name">{worker.name.split(" ")[0]}</span>
+              <span className="sw-avatar" aria-hidden="true">{user.name.slice(0, 1)}</span>
+              <span className="who-name">{user.name.split(" ")[0]}</span>
               <button type="button" className="logout-btn" onClick={async () => { speak(LOGIN_MSG.loggedOut[lang], LANGS[lang].recog); await logout(); }} title={t.logout} aria-label={t.logout}>
                 <LogoutIcon size={18} /><span>{t.logout}</span>
               </button>
@@ -65,7 +66,7 @@ export function Header() {
             onClick={() => {
               const next = !assist;
               setAssist(next);
-              if (next) speak(MSG.greeting(worker?.name ?? "")[lang], LANGS[lang].recog);
+              if (next) speak(MSG.greeting(user?.name ?? "")[lang], LANGS[lang].recog);
             }}
           >
             <SpeakerIcon size={18} /><span>{assist ? t.assistOn : t.assist}</span>
@@ -86,8 +87,8 @@ export function Header() {
 export function BottomNav() {
   const path = usePathname();
   const nav = useNav();
-  const { workerId } = useWorker();
-  if (path.startsWith("/confirm") || path.startsWith("/login") || (!workerId && !path.startsWith("/contractor"))) return null;
+  const { role } = useWorker();
+  if (path.startsWith("/confirm") || path.startsWith("/login") || path.startsWith("/signup") || !role) return null;
   return (
     <nav className="bottomnav" aria-label="Main">
       {nav.map(({ href, label, Icon }) => {

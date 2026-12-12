@@ -3,26 +3,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { EntryRow, inr } from "../components";
 import { useLang } from "../lang";
+import { useWorker } from "../worker";
 import { CheckIcon, CloseIcon } from "../icons";
 
 export default function ContractorPage() {
   const { t } = useLang();
-  const [contractors, setContractors] = useState([]);
-  const [contractorId, setContractorId] = useState(null);
+  const { contractor } = useWorker();
+  const contractorId = contractor?.id ?? null;
   const [entries, setEntries] = useState([]);
   const [reasons, setReasons] = useState({});
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetch("/api/people").then((r) => r.json()).then((d) => {
-      setContractors(d.contractors);
-      setContractorId(d.contractors[0]?.id ?? null);
-    });
-  }, []);
-
   const refresh = useCallback(async () => {
     if (!contractorId) return;
-    const d = await fetch(`/api/entries?contractorId=${contractorId}`).then((r) => r.json());
+    const d = await fetch("/api/entries").then((r) => r.json());
     setEntries(d.entries);
   }, [contractorId]);
 
@@ -38,7 +32,7 @@ export default function ContractorPage() {
     const res = await fetch(`/api/entries/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, reason, contractorId }),
+      body: JSON.stringify({ status, reason }),
     });
     if (!res.ok) setError(t.updateFail);
     await refresh();
@@ -50,15 +44,12 @@ export default function ContractorPage() {
 
   return (
     <div className="stack">
-      <section className="card" style={{ maxWidth: 520 }}>
-        <label className="field">
-          {t.contractorLabel}
-          <select value={contractorId ?? ""} onChange={(e) => setContractorId(Number(e.target.value))}>
-            {contractors.map((c) => <option key={c.id} value={c.id}>{c.name} — {c.site}</option>)}
-          </select>
-        </label>
-        <p className="muted">{t.demoNote}</p>
-      </section>
+      <div className="page-head">
+        <div>
+          <h1>{contractor?.name ?? " "}</h1>
+          <p>{contractor?.site || t.contractorLabel}</p>
+        </div>
+      </div>
 
       <section className="card">
         <h2>{t.waiting} <span className="count">{pending.length}</span></h2>

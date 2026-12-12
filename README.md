@@ -12,6 +12,8 @@ npm install && npm run dev
 # open http://localhost:3000 (use Chrome or Edge for voice)
 ```
 
+Accounts: sign up with a mobile number and password (worker or contractor). Demo accounts, password `haqvoice1`: workers 9000000001 (Hindi), 9000000002 (Telugu), 9000000003 (English); contractors 9100000001 (Raju), 9100000002 (Suresh).
+
 Tests: `npm test`. An OpenAI key is optional (`OPENAI_API_KEY`); without it the rule-based parser still works. Hosted deploy: see `render.yaml` (Render, uses the Dockerfile).
 
 ## How it works
