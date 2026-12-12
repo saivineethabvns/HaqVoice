@@ -1,6 +1,7 @@
 import "./globals.css";
 import { LangProvider } from "./lang";
 import { WorkerProvider } from "./worker";
+import { AssistProvider } from "./assist";
 import { Header, Footer, BottomNav } from "./header";
 
 export const metadata = {
@@ -24,10 +25,12 @@ export default function RootLayout({ children }) {
       <body>
         <LangProvider>
           <WorkerProvider>
-            <Header />
-            <main>{children}</main>
-            <Footer />
-            <BottomNav />
+            <AssistProvider>
+              <Header />
+              <main>{children}</main>
+              <Footer />
+              <BottomNav />
+            </AssistProvider>
           </WorkerProvider>
         </LangProvider>
       </body>

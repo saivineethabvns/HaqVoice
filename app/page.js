@@ -6,7 +6,11 @@ import { LANGS, MSG, UI, balanceMessage } from "../lib/messages";
 import { useLang } from "./lang";
 import { useWorker } from "./worker";
 import Link from "next/link";
-import { MicIcon, HammerIcon, RupeeIcon, BookIcon, SpeakerIcon, CheckIcon, CloseIcon, SendIcon, ClockIcon, AlertIcon, ShieldIcon, LinkIcon, SparkIcon, ArrowUpIcon, ArrowDownIcon, EditIcon, ChevronIcon } from "./icons";
+import { useRouter } from "next/navigation";
+import { speak, missingVoice, stopSpeaking } from "./speech";
+import { useAssist, SpeakButton } from "./assist";
+import { detectNav, NAV_MSG, disputesMessage } from "../lib/nav";
+import { MicIcon, HammerIcon, RupeeIcon, BookIcon, SpeakerIcon, CheckIcon, CloseIcon, SendIcon, ClockIcon, AlertIcon, ShieldIcon, LinkIcon, SparkIcon, ArrowUpIcon, ArrowDownIcon, EditIcon, ChevronIcon, ListIcon, HelpIcon } from "./icons";
 
 // ---------- speech helpers (browser Web Speech API) ----------
 
@@ -45,31 +49,6 @@ function listenOnce(lang, onInterim) {
   });
 }
 
-// True when we know the browser has NO voice for this language (an empty list means "not loaded yet").
-function missingVoice(lang) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return true;
-  const voices = window.speechSynthesis.getVoices();
-  if (voices.length === 0) return false;
-  const prefix = lang.split("-")[0].toLowerCase();
-  return !voices.some((v) => v.lang.toLowerCase().startsWith(prefix));
-}
-
-function speak(text, lang) {
-  return new Promise((resolve) => {
-    if (typeof window === "undefined" || !window.speechSynthesis || missingVoice(lang)) return resolve();
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang;
-    u.rate = 0.9;
-    // Chrome sometimes never fires onend, so never wait longer than the text could take.
-    const safety = setTimeout(resolve, 2500 + text.length * 120);
-    const done = () => { clearTimeout(safety); resolve(); };
-    u.onend = done;
-    u.onerror = done;
-    window.speechSynthesis.speak(u);
-  });
-}
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The worker's own date, so "aaj" is right whatever the server's timezone is.
@@ -88,6 +67,8 @@ export default function WorkerPage() {
   const recog = LANGS[lang].recog;
   const ui = UI[lang];
 
+  const router = useRouter();
+  const { assist } = useAssist();
   const { workers, workerId, worker, entries, summary, setSummary, refresh, ready } = useWorker();
   const [phase, setPhase] = useState("idle"); // idle | listening | thinking | confirming
   const [stage, setStageState] = useState("idle"); // idle | ask | confirm | share
@@ -116,6 +97,7 @@ export default function WorkerPage() {
   const hintRef = useRef(null);
   const sourceRef = useRef({ text: "", source: "voice" });
   const shareRef = useRef(null);
+  const replyRef = useRef(null);
   const langRef = useRef({ lang, recog });
   langRef.current = { lang, recog };
 
@@ -140,6 +122,7 @@ export default function WorkerPage() {
   async function say(msg) {
     const { lang: l, recog: r } = langRef.current;
     setReply(msg);
+    replyRef.current = msg;
     await speak(msg[l], r);
   }
 
@@ -189,6 +172,24 @@ export default function WorkerPage() {
     setPhase(stageRef.current === "confirm" ? "confirming" : "idle");
   }
 
+  async function runNav(nav) {
+    setPhase("idle");
+    const l = langRef.current.lang;
+    if (nav.type === "stop") { stopSpeaking(); return; }
+    if (nav.type === "repeat") { await say(replyRef.current ?? NAV_MSG.nothingToRepeat); return; }
+    if (nav.type === "lang") { setLang(nav.lang); setReply(NAV_MSG.lang); await speak(NAV_MSG.lang[nav.lang], LANGS[nav.lang].recog); return; }
+    if (nav.type === "disputes") {
+      const dateText = (d) => new Date(`${d}T00:00:00`).toLocaleDateString(LANGS[l].recog, { day: "numeric", month: "long" });
+      router.push("/records?filter=disputed");
+      await say(disputesMessage(entries, dateText));
+      return;
+    }
+    const key = nav.type === "route" ? nav.key : nav.type === "back" ? "home" : "help";
+    const href = nav.type === "route" ? nav.href : nav.type === "back" ? "/" : "/help";
+    if (href !== "/") router.push(href);
+    await say(NAV_MSG[key]);
+  }
+
   // Everything the worker says or types goes through here, whatever the current question is.
   async function process(text, source, alternatives = []) {
     setError("");
@@ -227,6 +228,12 @@ export default function WorkerPage() {
         await say(MSG.sayYesNo);
         if (source === "voice" && voiceOk) await answerLoop();
         return;
+      }
+
+      // Voice navigation ("show my records", "repeat", "change language to Telugu") — only between tasks.
+      if (stageNow === "idle") {
+        const nav = detectNav(text);
+        if (nav) return await runNav(nav);
       }
 
       // idle or "ask": a new sentence, or the answer to a follow-up question.
@@ -519,6 +526,12 @@ export default function WorkerPage() {
               <button type="button" className="big bal" onClick={() => startAction("balance")} disabled={phase !== "idle"}><span className="ico"><BookIcon size={22} /></span>{ui.actions.balance}</button>
             </div>
 
+            <div className="assist-extra">
+              <Link href="/records" className="big rec"><span className="ico"><ListIcon size={26} /></span>{t.navRecords}</Link>
+              <Link href="/help" className="big hlp"><span className="ico"><HelpIcon size={26} /></span>{t.navHelp}</Link>
+              <button type="button" className="big rep" onClick={() => say(reply ?? MSG.greeting(worker?.name ?? ""))} disabled={busy}><span className="ico"><SpeakerIcon size={26} /></span>{t.hearInstructions}</button>
+            </div>
+
             {voiceOk ? (
               <>
                 <div className="sect-label">{t.tryLabel}</div>
@@ -602,6 +615,7 @@ export default function WorkerPage() {
                         <div className="muted small">{t.confirmedBalance}</div>
                       </div>
                       <div className={`amount ${c.confirmed.balance < 0 ? "payment" : "work"}`}>{inr(c.confirmed.balance)}</div>
+                      <SpeakButton msg={balanceMessage(summary, c.contractorId)} />
                     </div>
                   ))}
                 </section>

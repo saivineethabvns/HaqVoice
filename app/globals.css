@@ -387,3 +387,34 @@ body { font-family: Inter, system-ui, -apple-system, "Segoe UI", "Noto Sans Deva
 .wallet-listen:hover { background: rgba(255,255,255,.32); }
 .wallet-if { margin: -6px 0 12px; font-size: 14px; opacity: .95; }
 .wallet-if strong { font-size: 16px; }
+
+/* ---- Voice Assist Mode + audio buttons ---- */
+.speakbtn { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line, #d9deea); background: #fff; color: var(--navy); display: inline-grid; place-items: center; cursor: pointer; flex: none; }
+.speakbtn:hover { background: #eef2fb; }
+.speakbtn.big { width: 48px; height: 48px; }
+.entry-side .speakbtn { margin-left: auto; margin-bottom: 4px; }
+.wc-head .speakbtn, .bc-row .speakbtn { margin-left: 8px; }
+.assist-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--navy); background: #fff; color: var(--navy); font-weight: 700; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.assist-toggle.on { background: var(--navy); color: #fff; }
+@media (max-width: 700px) { .assist-toggle span { display: none; } .assist-toggle { padding: 0 10px; } }
+.assist-extra { display: none; }
+.splitbar { height: 18px; border-radius: 999px; background: #f2c9a0; overflow: hidden; }
+.splitbar .got { display: block; height: 100%; background: var(--green); }
+.split-legend { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 15px; flex-wrap: wrap; }
+.split-legend .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; }
+.split-legend .dot.got { background: var(--green); }
+.split-legend .dot.owed { background: #f2c9a0; }
+
+body.assist .assist-extra { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+body.assist .assist-extra .big { text-decoration: none; }
+body.assist .big-actions { grid-template-columns: 1fr 1fr; }
+body.assist .big { min-height: 96px; font-size: 20px; flex-direction: column; text-align: center; }
+body.assist .big .ico { width: 52px; height: 52px; }
+body.assist .steps, body.assist .chips, body.assist .typed-toggle, body.assist .sect-label, body.assist .page-head p { display: none; }
+body.assist .entry-side .speakbtn, body.assist .speakbtn { width: 48px; height: 48px; }
+body.assist .entry .quote { display: none; }
+body.assist .page-head h1 { font-size: 34px; }
+a.big { display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.big.rec .ico { background: linear-gradient(135deg, #6d4bd8, #3e2a91); }
+.big.hlp .ico { background: linear-gradient(135deg, #0f8fb5, #0a5c78); }
+.big.rep .ico { background: linear-gradient(135deg, #5b6478, #333b4d); }

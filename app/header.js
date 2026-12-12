@@ -5,7 +5,10 @@ import { usePathname } from "next/navigation";
 import { LANGS } from "../lib/messages";
 import { useLang } from "./lang";
 import { useWorker } from "./worker";
-import { MicIcon, HomeIcon, ListIcon, WalletIcon, HelpIcon, BriefcaseIcon } from "./icons";
+import { useAssist } from "./assist";
+import { MSG } from "../lib/messages";
+import { speak } from "./speech";
+import { SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, HelpIcon, BriefcaseIcon } from "./icons";
 
 function useNav() {
   const { t } = useLang();
@@ -23,6 +26,7 @@ export function Header() {
   const { lang, setLang, t } = useLang();
   const { workers, workerId, setWorkerId, worker } = useWorker();
   const nav = useNav();
+  const { assist, setAssist } = useAssist();
   const workerArea = !path.startsWith("/contractor") && !path.startsWith("/confirm");
   return (
     <header className="topbar">
@@ -58,6 +62,19 @@ export function Header() {
               </select>
             </label>
           ) : null}
+          <button
+            type="button"
+            className={assist ? "assist-toggle on" : "assist-toggle"}
+            aria-pressed={assist}
+            title={t.assist}
+            onClick={() => {
+              const next = !assist;
+              setAssist(next);
+              if (next) speak(MSG.greeting(worker?.name ?? "")[lang], LANGS[lang].recog);
+            }}
+          >
+            <SpeakerIcon size={18} /><span>{assist ? t.assistOn : t.assist}</span>
+          </button>
           <div className="langs" role="group" aria-label="Language / భాష / भाषा">
             {Object.entries(LANGS).map(([code, l]) => (
               <button key={code} type="button" className={code === lang ? "lang active" : "lang"} onClick={() => setLang(code)} aria-pressed={code === lang}>
