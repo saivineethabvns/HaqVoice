@@ -54,6 +54,18 @@ If the worker asks a free-form question ("how much does Raju owe me this week?",
 - **What is sent:** the question and that worker's entries (dates, amounts, statuses, contractor names, dispute reasons). Not the worker's name, transcripts or contact details.
 - Tested with a fake model only (`tests/assistant.test.js`).
 
+### Insights (trends and warnings)
+
+[lib/insights.js](lib/insights.js) turns a worker's own ledger into analysis, computed in code (no model):
+
+- **Earnings trend:** last 8 weeks, this week vs last week, average days per week.
+- **Contractor reliability score (0-100):** from dispute rate, reply time and unpaid share of confirmed work. Shown as Reliable / Watch / Risky, or "not enough history".
+- **Proactive alerts:** unanswered entries older than 3 days, balance unpaid for 7+ days, many disputes, slow replies, no work recorded for 4+ days.
+- **Wage-gap detection:** days paid under the worker's usual daily rate (with the total shortfall), and a contractor whose recent rate dropped.
+- **Contractor dashboard:** what the contractor owes each worker, entries waiting for their answer, their average reply time and dispute rate, with alerts for slow replies and unpaid workers.
+- **Voice:** say "how am I doing this week?" and the summary opens and is read aloud.
+- **Spoken and shareable:** every alert and the weekly summary can be read aloud (hi/te/en) or shared on WhatsApp.
+
 ## Limits
 
 - **No login.** A pilot would add phone OTP.

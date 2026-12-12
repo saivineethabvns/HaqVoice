@@ -7,47 +7,13 @@ import { useLang } from "./lang";
 import { useWorker } from "./worker";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { speak, missingVoice, stopSpeaking } from "./speech";
+import { speak, missingVoice, stopSpeaking, listenOnce, getRecognition } from "./speech";
 import { useAssist, SpeakButton } from "./assist";
 import { detectNav, NAV_MSG, disputesMessage } from "../lib/nav";
+import { summaryText } from "../lib/insights-text";
 import { MicIcon, HammerIcon, RupeeIcon, BookIcon, SpeakerIcon, CheckIcon, CloseIcon, SendIcon, ClockIcon, AlertIcon, ShieldIcon, LinkIcon, SparkIcon, ArrowUpIcon, ArrowDownIcon, EditIcon, ChevronIcon, ListIcon, HelpIcon } from "./icons";
 
 // ---------- speech helpers (browser Web Speech API) ----------
-
-function getRecognition() {
-  if (typeof window === "undefined") return null;
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-}
-
-/**
- * Listen once. Resolves { text, confidence, alternatives }. `onInterim` receives the live transcript.
- * confidence is 0 when the browser did not report one (never treat 0 as "unsure").
- */
-function listenOnce(lang, onInterim) {
-  return new Promise((resolve, reject) => {
-    const SR = getRecognition();
-    if (!SR) return reject(new Error("unsupported"));
-    const rec = new SR();
-    rec.lang = lang;
-    rec.interimResults = true; // short words like "haan" often arrive only as interim results
-    rec.maxAlternatives = 3; // lets us notice "800" vs "1800"
-    let text = "";
-    let confidence = 0;
-    let alternatives = [];
-    rec.onresult = (e) => {
-      text = Array.from(e.results).map((r) => r[0].transcript).join(" ");
-      onInterim?.(text);
-      const last = e.results[e.results.length - 1];
-      if (last.isFinal && e.results.length === 1) {
-        confidence = last[0].confidence || 0;
-        alternatives = Array.from(last).map((a) => a.transcript);
-      }
-    };
-    rec.onerror = (e) => (e.error === "no-speech" || e.error === "aborted" ? resolve({ text, confidence, alternatives }) : reject(new Error(e.error || "speech-error")));
-    rec.onend = () => resolve({ text, confidence, alternatives });
-    try { rec.start(); } catch (err) { reject(err); }
-  });
-}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -187,6 +153,13 @@ export default function WorkerPage() {
     const key = nav.type === "route" ? nav.key : nav.type === "back" ? "home" : "help";
     const href = nav.type === "route" ? nav.href : nav.type === "back" ? "/" : "/help";
     if (href !== "/") router.push(href);
+    if (key === "insights") {
+      // Read the weekly summary aloud, straight from the server-computed insights.
+      const d = await fetch("/api/insights").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const who = worker?.name?.split(" ")[0] ?? "";
+      await say(d ? { hi: summaryText(d, who, "hi"), te: summaryText(d, who, "te"), en: summaryText(d, who, "en") } : NAV_MSG.insights);
+      return;
+    }
     await say(NAV_MSG[key]);
   }
 

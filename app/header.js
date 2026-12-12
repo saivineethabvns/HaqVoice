@@ -9,7 +9,7 @@ import { useAssist } from "./assist";
 import { MSG } from "../lib/messages";
 import { LOGIN_MSG } from "../lib/nav";
 import { speak } from "./speech";
-import { LogoutIcon, SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, HelpIcon, BriefcaseIcon } from "./icons";
+import { LogoutIcon, SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, ChartIcon, HelpIcon, BriefcaseIcon } from "./icons";
 
 function useNav() {
   const { t } = useLang();
@@ -19,6 +19,7 @@ function useNav() {
     { href: "/", label: t.navHome, Icon: HomeIcon },
     { href: "/records", label: t.navRecords, Icon: ListIcon },
     { href: "/wages", label: t.navWages, Icon: WalletIcon },
+    { href: "/insights", label: t.navInsights, Icon: ChartIcon },
     { href: "/help", label: t.navHelp, Icon: HelpIcon },
   ];
 }

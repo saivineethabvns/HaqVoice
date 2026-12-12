@@ -27,3 +27,5 @@ export const EditIcon = I(<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />);
 export const ChevronIcon = I(<path d="m9 6 6 6-6 6" />);
 export const LogoutIcon = I(<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10" />);
 export const BackspaceIcon = I(<path d="M21 5H9l-6 7 6 7h12V5zM13 9l4 6M17 9l-4 6" />);
+
+export const ChartIcon = I(<><path d="M3 3v18h18" /><path d="m7 15 4-5 3 3 5-7" /></>);

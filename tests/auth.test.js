@@ -54,3 +54,24 @@ test("seeded demo accounts can log in", () => {
   assert.ok(verifyPassword(DEMO_PASSWORD, c.password_hash));
   assert.ok(!verifyPassword("nope", w.password_hash));
 });
+
+import { spokenDigits, spokenPhone, spokenPassword } from "../lib/voicelogin.js";
+
+test("voice login: spoken digits, digit words and 'double'", () => {
+  assert.equal(spokenPhone("9 0 0 0 0 0 0 0 0 1"), "9000000001");
+  assert.equal(spokenPhone("nine zero zero zero zero zero zero zero zero one"), "9000000001");
+  assert.equal(spokenPhone("नौ शून्य शून्य शून्य शून्य शून्य शून्य शून्य शून्य एक"), "9000000001");
+  assert.equal(spokenPhone("తొమ్మిది సున్నా సున్నా సున్నా సున్నా సున్నా సున్నా సున్నా సున్నా రెండు"), "9000000002");
+  assert.equal(spokenPhone("nine double zero double zero double zero double zero one"), "9000000001");
+  assert.equal(spokenPhone("nine triple zero triple zero double zero one"), "9000000001");
+});
+
+test("voice login: bad numbers are rejected", () => {
+  assert.equal(spokenPhone("one two three"), null);
+  assert.equal(spokenPhone("hello there"), null);
+});
+
+test("voice login: spoken password", () => {
+  assert.equal(spokenPassword("haq voice one"), "haqvoice1");
+  assert.equal(spokenPassword("Haqvoice 1"), "haqvoice1");
+});
