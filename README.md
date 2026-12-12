@@ -8,11 +8,11 @@ Theme: Livelihoods and small business.
 ## Run it
 
 ```bash
-docker compose up --build
+npm install && npm run dev
 # open http://localhost:3000 (use Chrome or Edge for voice)
 ```
 
-Without Docker: `npm install && npm run dev`. Tests: `npm test`. No API keys are needed.
+Tests: `npm test`. An OpenAI key is optional (`OPENAI_API_KEY`); without it the rule-based parser still works. Hosted deploy: see `render.yaml` (Render, uses the Dockerfile).
 
 ## How it works
 
