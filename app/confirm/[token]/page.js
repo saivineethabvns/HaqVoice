@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useLang } from "../../lang";
 import { inr } from "../../components";
+import { CheckIcon, CloseIcon, ShieldIcon } from "../../icons";
 
 // The page a contractor opens from the WhatsApp link. One entry, two big buttons.
 export default function ConfirmPage() {
@@ -49,9 +50,9 @@ export default function ConfirmPage() {
     : null;
 
   return (
-    <div className="stack">
+    <div className="confirm-wrap stack">
       <section className="card">
-        <h2>{t.cpTitle}</h2>
+        <h2><ShieldIcon size={20} />{t.cpTitle}</h2>
         {e ? (
           <div className="confirm-box">
             <div className="muted">{t.cpWorker}: <strong>{e.workerName}</strong></div>
@@ -71,8 +72,8 @@ export default function ConfirmPage() {
             {error ? <p className="error" role="alert">{error}</p> : null}
             <div className="actions">
               <input placeholder={t.cpReasonPh} value={reason} onChange={(ev) => setReason(ev.target.value)} aria-label={t.cpReasonPh} />
-              <button className="yes" onClick={() => respond("confirmed")}>{t.confirm}</button>
-              <button className="no" onClick={() => respond("disputed")}>{t.dispute}</button>
+              <button className="yes" onClick={() => respond("confirmed")}><CheckIcon size={18} />{t.confirm}</button>
+              <button className="no" onClick={() => respond("disputed")}><CloseIcon size={18} />{t.dispute}</button>
             </div>
             {data.expiresAt ? <p className="muted">{t.linkUntil}: {new Date(data.expiresAt).toLocaleDateString()}</p> : null}
           </>

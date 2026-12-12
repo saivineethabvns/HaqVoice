@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EntryRow, inr } from "./components";
-import { LANGS, MSG, UI } from "../lib/messages";
+import { LANGS, MSG, UI, balanceMessage } from "../lib/messages";
 import { useLang } from "./lang";
+import { useWorker } from "./worker";
+import Link from "next/link";
+import { MicIcon, HammerIcon, RupeeIcon, BookIcon, SpeakerIcon, CheckIcon, CloseIcon, SendIcon, ClockIcon, AlertIcon, ShieldIcon, LinkIcon, SparkIcon, ArrowUpIcon, ArrowDownIcon, EditIcon, ChevronIcon } from "./icons";
 
 // ---------- speech helpers (browser Web Speech API) ----------
 
@@ -85,10 +88,7 @@ export default function WorkerPage() {
   const recog = LANGS[lang].recog;
   const ui = UI[lang];
 
-  const [workers, setWorkers] = useState([]);
-  const [workerId, setWorkerId] = useState(null);
-  const [entries, setEntries] = useState([]);
-  const [summary, setSummary] = useState(null);
+  const { workers, workerId, worker, entries, summary, setSummary, refresh, ready } = useWorker();
   const [phase, setPhase] = useState("idle"); // idle | listening | thinking | confirming
   const [stage, setStageState] = useState("idle"); // idle | ask | confirm | share
   const [heard, setHeard] = useState("");
@@ -100,6 +100,14 @@ export default function WorkerPage() {
   const [listeningAns, setListeningAns] = useState(false);
   const [noVoice, setNoVoice] = useState(false);
   const [viaAi, setViaAi] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [draftView, setDraftView] = useState(null); // the sentence being checked, shown as a card
+  const [justSaved, setJustSaved] = useState(false);
+  const [toast, setToast] = useState("");
+  const [newId, setNewId] = useState(null);
+  const [savedInfo, setSavedInfo] = useState(null);
+  const [typedOpen, setTypedOpen] = useState(false);
+  const typedRef = useRef(null);
   const [share, setShare] = useState(null); // { entryId, contractorName, link?: { path, expiresAt }, copied }
 
   // Refs hold the conversation state so the async voice loop always sees the latest values.
@@ -112,16 +120,10 @@ export default function WorkerPage() {
   langRef.current = { lang, recog };
 
   const setStage = (s) => { stageRef.current = s; setStageState(s); };
-  const setDraft = (d) => { draftRef.current = d; };
+  const setDraft = (d) => { draftRef.current = d; setDraftView(d); };
   const setShareBoth = (s) => { shareRef.current = s; setShare(s); };
 
-  useEffect(() => {
-    setVoiceOk(!!getRecognition());
-    fetch("/api/people").then((r) => r.json()).then((d) => {
-      setWorkers(d.workers);
-      setWorkerId(d.workers[0]?.id ?? null);
-    });
-  }, []);
+  useEffect(() => { setVoiceOk(!!getRecognition()); }, []);
 
   // Warn (once voices have loaded) when the browser can't speak the chosen language.
   useEffect(() => {
@@ -135,14 +137,6 @@ export default function WorkerPage() {
   // A reply on screen is in the old language; clear it when the language changes.
   useEffect(() => { setReply(null); }, [lang]);
 
-  async function refresh(id = workerId) {
-    if (!id) return;
-    const d = await fetch(`/api/entries?workerId=${id}`).then((r) => r.json());
-    setEntries(d.entries);
-    setSummary(d.summary);
-  }
-  useEffect(() => { refresh(workerId); }, [workerId]); // eslint-disable-line react-hooks/exhaustive-deps
-
   async function say(msg) {
     const { lang: l, recog: r } = langRef.current;
     setReply(msg);
@@ -155,6 +149,16 @@ export default function WorkerPage() {
     hintRef.current = null;
     setLive("");
   }
+
+  // A different worker means a fresh conversation.
+  useEffect(() => {
+    resetConversation();
+    setShareBoth(null);
+    setPhase("idle");
+    setReply(null);
+    setHeard("");
+    setJustSaved(false);
+  }, [workerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // After a spoken question: listen for the answer (up to 3 tries) and feed it back in.
   async function answerLoop() {
@@ -229,12 +233,18 @@ export default function WorkerPage() {
       if (stageNow === "idle") sourceRef.current = { text, source };
       setViaAi(false);
       const { data } = await post("/api/parse", {
-        text, alternatives, workerId, today,
+        text, alternatives, workerId, today, lang: langRef.current.lang,
         hint: hintRef.current ?? undefined,
         draft: stageNow === "ask" ? draftRef.current : undefined,
       });
 
       setViaAi(data.source === "llm");
+      if (data.state === "answer") { // free-form question answered by the AI assistant
+        resetConversation();
+        setPhase("idle");
+        await say(data.reply);
+        return;
+      }
       if (data.state === "balance") {
         resetConversation();
         if (data.summary) setSummary(data.summary);
@@ -280,6 +290,12 @@ export default function WorkerPage() {
       return;
     }
     await refresh();
+    setJustSaved(true);
+    setSavedInfo({ contractorName: p.contractorName });
+    setNewId(res.data.id);
+    setToast(t.savedTitle);
+    setTimeout(() => setToast(""), 3500);
+    setTimeout(() => setNewId(null), 4000);
     await say(MSG.saved);
 
     // Work entries: offer to send the contractor a confirmation link (only with the worker's consent).
@@ -318,7 +334,7 @@ export default function WorkerPage() {
   async function onMic(hint = null) {
     if (phase !== "idle" && phase !== "confirming") return;
     setError("");
-    if (stageRef.current === "idle") { setReply(null); hintRef.current = hint; }
+    if (stageRef.current === "idle") { setReply(null); hintRef.current = hint; setJustSaved(false); }
     setPhase("listening");
     try {
       const r = await listenOnce(recog, setLive);
@@ -344,6 +360,7 @@ export default function WorkerPage() {
     setShareBoth(null);
     setReply(null);
     hintRef.current = kind;
+    setJustSaved(false);
     const msg = kind === "work" ? MSG.promptWork : kind === "payment" ? MSG.promptPayment : MSG.promptBalance;
     if (!voiceOk) { setReply(msg); return; } // typed users read the prompt and type below
     setPhase("thinking");
@@ -368,7 +385,6 @@ export default function WorkerPage() {
     await process(text, "typed");
   }
 
-  const worker = workers.find((w) => w.id === workerId);
 
   function waUrl(path) {
     const full = `${window.location.origin}${path}`;
@@ -380,141 +396,228 @@ export default function WorkerPage() {
     setShareBoth({ ...shareRef.current, copied: true });
   }
 
+  const step = stage === "share" || justSaved ? 2 : stage === "confirm" ? 1 : 0;
   const busy = phase === "thinking";
   const asking = stage === "confirm" || stage === "share";
+  const firstName = (worker?.name ?? "").split(" ")[0];
+  const isWork = draftView?.intent === "work";
+
+  function editDetails() {
+    setTypedOpen(true);
+    setTimeout(() => typedRef.current?.focus(), 60);
+  }
 
   return (
     <div className="stack">
-      <div className="hero">
-        <h1>{ui.heroTitle[0]}<em>{ui.heroTitle[1]}</em>{ui.heroTitle[2]}</h1>
-        <p>{ui.heroSub}</p>
-        {noVoice ? <p className="muted">{t.noVoice(LANGS[lang].label)}</p> : null}
+      {toast ? <div className="toast" role="status"><CheckIcon size={18} strokeWidth={3} />{toast}</div> : null}
+
+      <div className="page-head">
+        <div>
+          <h1>{firstName ? t.welcome(firstName) : " "}</h1>
+          <p>{t.welcomeSub}</p>
+          {noVoice ? <p className="muted">{t.noVoice(LANGS[lang].label)}</p> : null}
+        </div>
+        <button type="button" className="ghost" onClick={() => say(MSG.greeting(worker?.name ?? ""))} disabled={busy} title={t.hearInstructions} aria-label={t.hearInstructions}><SpeakerIcon size={22} /></button>
       </div>
 
-      <section className="card">
-        <div className="who">
-          <div className="avatar" aria-hidden="true">{(worker?.name ?? "?").slice(0, 1)}</div>
-          <label className="field">
-            {t.whoSpeaking}
-            <select
-              value={workerId ?? ""}
-              onChange={(e) => {
-                const w = workers.find((x) => x.id === Number(e.target.value));
-                setWorkerId(w.id);
-                resetConversation();
-                setShareBoth(null);
-                setPhase("idle");
-                setReply(null);
-                setHeard("");
-                if (w.language) setLang(w.language); // each demo user speaks their own language
-              }}
-            >
-              {workers.map((w) => <option key={w.id} value={w.id}>{w.name} · {LANGS[w.language]?.label} (₹{w.dailyRate}/{t.perDay})</option>)}
-            </select>
-          </label>
-          <button type="button" className="ghost" onClick={() => say(MSG.greeting(worker?.name ?? ""))} disabled={busy} title={t.hearInstructions} aria-label={t.hearInstructions}>🔊</button>
-        </div>
-      </section>
+      <div className="grid">
+        {/* ---------- left: talk to the app ---------- */}
+        <div className="col sticky">
+          <section className="card center">
+            <h2 className="vtitle">{t.voiceTitle}</h2>
+            <p className="muted" style={{ marginTop: -6 }}>{t.voiceSub}</p>
 
-      <section className="card center">
-        <div className="big-actions">
-          <button type="button" className="big work" onClick={() => startAction("work")} disabled={phase !== "idle"}>🔨 {ui.actions.work}</button>
-          <button type="button" className="big pay" onClick={() => startAction("payment")} disabled={phase !== "idle"}>💰 {ui.actions.payment}</button>
-          <button type="button" className="big bal" onClick={() => startAction("balance")} disabled={phase !== "idle"}>📒 {ui.actions.balance}</button>
-        </div>
-
-        <div className={`mic-wrap ${phase}`}>
-          <span className="ring" /><span className="ring" />
-          <button className={`mic ${phase}`} onClick={() => onMic(null)} disabled={!voiceOk || (phase !== "idle" && phase !== "confirming") || listeningAns} aria-label="Speak">
-            <span className="icon">{phase === "thinking" ? "⏳" : phase === "confirming" ? "✔" : "🎤"}</span>
-            <span className="lbl">{ui.mic[phase]}</span>
-          </button>
-        </div>
-
-        {live ? <div className="live" aria-live="polite">🎤 {live}</div> : null}
-
-        {voiceOk ? (
-          <div className="chips">{ui.chips.map((c) => <span key={c} className="chip">{c}</span>)}</div>
-        ) : (
-          <p className="muted">{t.voiceUnsupported}</p>
-        )}
-
-        {heard && !live ? <p className="heard">{t.heard}: “{heard}”</p> : null}
-        {reply ? <div className="reply">{viaAi ? <div className="ai-badge">✨ {t.aiNote}</div> : null}<div className="hi">{reply[lang]}</div>{lang !== "en" ? <div className="en">{reply.en}</div> : null}</div> : null}
-        {error ? <p className="error" role="alert">{error}</p> : null}
-        {listeningAns ? <p className="listening-note">{ui.listenYn}</p> : null}
-
-        {asking ? (
-          <div className="yn">
-            <button className="yes" onClick={() => resolveButton(true)} disabled={busy}>{stage === "share" ? t.shareYes : ui.yes}</button>
-            <button className="no" onClick={() => resolveButton(false)} disabled={busy}>{stage === "share" ? t.shareNo : ui.no}</button>
-          </div>
-        ) : null}
-
-        {share?.link ? (
-          <div className="share">
-            <h3>{t.shareTitle}</h3>
-            <p className="muted">{t.shareHelp(share.contractorName)}</p>
-            <div className="share-buttons">
-              <a className="wa" href={waUrl(share.link.path)} target="_blank" rel="noreferrer">{t.whatsapp}</a>
-              <button type="button" onClick={() => copyLink(share.link.path)}>{share.copied ? `✔ ${t.copied}` : t.copyLink}</button>
-              <button type="button" className="ghost-dark" onClick={() => setShareBoth(null)}>{t.done}</button>
-            </div>
-            <p className="muted">{t.linkUntil}: {new Date(share.link.expiresAt).toLocaleDateString()}</p>
-          </div>
-        ) : null}
-
-        <form onSubmit={onTyped} className="typed">
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={asking || stage === "ask" ? t.answerHint : ui.placeholder} aria-label="Type" disabled={busy} />
-          <button type="submit" disabled={busy}>{t.send}</button>
-        </form>
-      </section>
-
-      {summary ? (
-        <section className="card">
-          <h2>{t.balanceTitle} · {worker?.name}</h2>
-          <div className={`balance ${summary.confirmed.balance < 0 ? "negative" : ""}`}>
-            <span className="label">{summary.confirmed.balance < 0 ? t.taken : t.owed}</span>
-            <span className="amt">{inr(Math.abs(summary.confirmed.balance))}</span>
-          </div>
-          <div className="stats">
-            <div className="stat"><span className="label">{t.earned}</span><strong>{inr(summary.confirmed.earned)}</strong></div>
-            <div className="stat"><span className="label">{t.received}</span><strong>{inr(summary.confirmed.paid)}</strong></div>
-          </div>
-
-          {summary.byContractor.length > 0 ? (
-            <div className="by-contractor">
-              <h3>{t.byContractor}</h3>
-              {summary.byContractor.map((c) => (
-                <div key={c.contractorId} className="bc-row">
-                  <div>
-                    <strong>{c.name}</strong>
-                    {c.pending.count > 0 || c.disputed.count > 0 ? (
-                      <div className="muted small">
-                        {c.pending.count > 0 ? `${t.unconfirmed}: ${c.pending.count}` : ""}
-                        {c.pending.count > 0 && c.disputed.count > 0 ? " · " : ""}
-                        {c.disputed.count > 0 ? `${t.disputedWord}: ${c.disputed.count}` : ""}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className={`amount ${c.confirmed.balance < 0 ? "payment" : "work"}`}>{inr(c.confirmed.balance)}</div>
-                </div>
+            <ol className="steps" aria-label="Progress">
+              {t.steps.map((label, i) => (
+                <li key={label} className={i < step ? "done" : i === step ? "now" : ""} aria-current={i === step ? "step" : undefined}>
+                  <span className="dot">{i < step ? <CheckIcon size={14} strokeWidth={3} /> : i + 1}</span>{label}
+                </li>
               ))}
+            </ol>
+
+            <div className={`mic-wrap ${phase}`}>
+              <span className="ring" /><span className="ring" />
+              <button className={`mic ${phase}`} onClick={() => onMic(null)} disabled={!voiceOk || (phase !== "idle" && phase !== "confirming") || listeningAns} aria-label={ui.mic.idle}>
+                {phase === "listening" ? <span className="wave"><i /><i /><i /><i /><i /></span>
+                  : phase === "thinking" ? <ClockIcon size={40} />
+                  : phase === "confirming" ? <CheckIcon size={40} />
+                  : <MicIcon size={40} />}
+              </button>
+              <div className="mic-label">{ui.mic[phase]}</div>
             </div>
+
+            <div className="chat" aria-live="polite">
+              {live ? <div className="bubble live"><div className="who-tag">{ui.mic.listening}</div>{live}</div> : null}
+              {reply && stage !== "confirm" ? (
+                <div className="bubble bot">
+                  {viaAi ? <div className="ai-badge"><SparkIcon size={13} /> {t.aiNote}</div> : null}
+                  <div className="hi">{reply[lang]}</div>
+                  {lang !== "en" && reply.en ? <div className="en">{reply.en}</div> : null}
+                </div>
+              ) : null}
+            </div>
+            {error ? <p className="error" role="alert">{error}</p> : null}
+            {listeningAns ? <p className="listening-note">{ui.listenYn}</p> : null}
+
+            {stage === "confirm" && draftView ? (
+              <div className="checkcard" role="group" aria-label={t.didIGetRight}>
+                <div className="cc-title">{t.didIGetRight}</div>
+                {viaAi ? <div className="ai-badge"><SparkIcon size={13} /> {t.aiNote}</div> : null}
+                {heard ? <div className="cc-heard"><span>{t.heardYouSay}</span>“{heard}”</div> : null}
+                <div className="cc-kind">
+                  <span className={`entry-ico ${isWork ? "work" : "payment"}`}>{isWork ? <HammerIcon size={18} /> : <RupeeIcon size={18} />}</span>
+                  <strong>{isWork ? t.kWork : draftView.isAdvance ? t.kAdvance : t.kPayment}</strong>
+                </div>
+                <dl className="cc-grid">
+                  {draftView.contractorName ? <div><dt>{t.fContractor}</dt><dd>{draftView.contractorName}</dd></div> : null}
+                  <div><dt>{t.fDate}</dt><dd>{draftView.date}</dd></div>
+                  {isWork && draftView.hours ? <div><dt>{t.fHours}</dt><dd>{t.hoursUnit(draftView.hours)}</dd></div> : null}
+                  {isWork ? <div><dt>{t.fWage}</dt><dd>{inr(draftView.rate)}</dd></div> : null}
+                </dl>
+                <div className="cc-total"><span>{isWork ? t.fTotal : t.fAmount}</span><strong>{inr(draftView.amount)}</strong></div>
+                <button type="button" className="yes cc-main" onClick={() => resolveButton(true)} disabled={busy}><CheckIcon size={20} />{t.btnConfirm}</button>
+                <div className="cc-secondary">
+                  <button type="button" className="ghost-dark" onClick={() => onMic(null)} disabled={!voiceOk || busy || listeningAns}><MicIcon size={18} />{t.btnVoiceFix}</button>
+                  <button type="button" className="ghost-dark" onClick={editDetails} disabled={busy}><EditIcon size={18} />{t.btnEdit}</button>
+                  <button type="button" className="ghost-dark" onClick={() => reply && say(reply)} disabled={busy || !reply}><SpeakerIcon size={18} />{t.btnListen}</button>
+                  <button type="button" className="ghost-dark" onClick={() => resolveButton(false)} disabled={busy}><CloseIcon size={18} />{t.btnCancel}</button>
+                </div>
+              </div>
+            ) : null}
+
+            {justSaved ? (
+              <div className="success" role="status">
+                <span className="s-ico"><CheckIcon size={22} strokeWidth={3} /></span>
+                <div><strong>{t.savedTitle}</strong><div>{t.savedSub(savedInfo?.contractorName)}</div></div>
+              </div>
+            ) : null}
+
+            {stage === "share" ? (
+              <div className="yn">
+                <button className="yes" onClick={() => resolveButton(true)} disabled={busy}><CheckIcon size={20} />{t.shareYes}</button>
+                <button className="no" onClick={() => resolveButton(false)} disabled={busy}><CloseIcon size={20} />{t.shareNo}</button>
+              </div>
+            ) : null}
+
+            {share?.link ? (
+              <div className="share">
+                <h3><LinkIcon size={18} />{t.shareTitle}</h3>
+                <p className="muted">{t.shareHelp(share.contractorName)}</p>
+                <div className="share-buttons">
+                  <a className="wa" href={waUrl(share.link.path)} target="_blank" rel="noreferrer"><SendIcon size={18} />{t.whatsapp}</a>
+                  <button type="button" onClick={() => copyLink(share.link.path)}>{share.copied ? <><CheckIcon size={18} />{t.copied}</> : t.copyLink}</button>
+                  <button type="button" className="ghost-dark" onClick={() => setShareBoth(null)}>{t.done}</button>
+                </div>
+                <p className="muted">{t.linkUntil}: {new Date(share.link.expiresAt).toLocaleDateString()}</p>
+              </div>
+            ) : null}
+
+            <div className="sect-label">{t.quickLabel}</div>
+            <div className="big-actions">
+              <button type="button" className="big work" onClick={() => startAction("work")} disabled={phase !== "idle"}><span className="ico"><HammerIcon size={22} /></span>{ui.actions.work}</button>
+              <button type="button" className="big pay" onClick={() => startAction("payment")} disabled={phase !== "idle"}><span className="ico"><RupeeIcon size={22} /></span>{ui.actions.payment}</button>
+              <button type="button" className="big bal" onClick={() => startAction("balance")} disabled={phase !== "idle"}><span className="ico"><BookIcon size={22} /></span>{ui.actions.balance}</button>
+            </div>
+
+            {voiceOk ? (
+              <>
+                <div className="sect-label">{t.tryLabel}</div>
+                <div className="chips">{ui.chips.map((c) => <span key={c} className="chip">{c}</span>)}</div>
+              </>
+            ) : (
+              <p className="muted">{t.voiceUnsupported}</p>
+            )}
+
+            <details className="typed-toggle" open={typedOpen || !voiceOk || asking || stage === "ask"} onToggle={(e) => setTypedOpen(e.currentTarget.open)}>
+              <summary>{t.typeInstead}</summary>
+              <form onSubmit={onTyped} className="typed">
+                <input ref={typedRef} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={asking || stage === "ask" ? t.answerHint : ui.placeholder} aria-label="Type" disabled={busy} />
+                <button type="submit" disabled={busy} aria-label={t.send}><SendIcon size={18} />{t.send}</button>
+              </form>
+            </details>
+          </section>
+        </div>
+
+        {/* ---------- right: the ledger ---------- */}
+        <div className="col">
+          {!ready ? (
+            <section aria-busy="true" aria-label="Loading">
+              <div className="skeleton" style={{ height: 190, borderRadius: 20 }} />
+              <div className="skeleton" style={{ height: 96, borderRadius: 16, marginTop: 20 }} />
+              <div className="skeleton" style={{ height: 150, borderRadius: 16, marginTop: 20 }} />
+            </section>
           ) : null}
 
-          {summary.pending.count > 0 ? <div className="note">⏳ {t.pendingNote(summary.pending.count, inr(summary.ifAllPendingAccepted))}</div> : null}
-          {summary.disputed.count > 0 ? <div className="note">⚠ {t.disputedNote(summary.disputed.count)}</div> : null}
-        </section>
-      ) : null}
+          {summary ? (
+            <>
+              <div className={`wallet ${summary.confirmed.balance < 0 ? "negative" : ""}`}>
+                <div className="top">
+                  <span className="name">{summary.confirmed.balance < 0 ? t.taken : t.owed}</span>
+                  <span className="trust"><ShieldIcon size={14} />{t.confirmedOnly}</span>
+                </div>
+                <span className="amt">
+                  {inr(Math.abs(summary.confirmed.balance))}
+                  <button type="button" className="wallet-listen" onClick={() => say(balanceMessage(summary))} disabled={busy} title={t.listenBalance} aria-label={t.listenBalance}><SpeakerIcon size={20} /></button>
+                </span>
+                {summary.pending.count > 0 ? (
+                  <div className="wallet-if">
+                    {t.ifApproved}: <strong>{inr(summary.confirmed.balance + summary.pending.earned - summary.pending.paid)}</strong>
+                  </div>
+                ) : null}
+                <div className="pair">
+                  <div><span className="k"><ArrowUpIcon size={14} />{t.earned}</span><strong>{inr(summary.confirmed.earned)}</strong></div>
+                  <div><span className="k"><ArrowDownIcon size={14} />{t.received}</span><strong>{inr(summary.confirmed.paid)}</strong></div>
+                </div>
+              </div>
 
-      <section className="card">
-        <h2>{t.yourEntries} <span className="count">{entries.length}</span></h2>
-        <ul className="entries">
-          {entries.map((e) => <EntryRow key={e.id} entry={e} />)}
-          {entries.length === 0 ? <li className="empty">{t.noEntries}</li> : null}
-        </ul>
-      </section>
+              <section className="card">
+                <h2>{t.attention}</h2>
+                {summary.pending.count === 0 && summary.disputed.count === 0 ? (
+                  <div className="note ok"><CheckIcon size={18} />{t.allGood}</div>
+                ) : null}
+                {summary.pending.count > 0 ? (
+                  <Link href="/records?filter=pending" className="attn pending">
+                    <span className="a-ico"><ClockIcon size={20} /></span>
+                    <span className="a-text"><strong>{t.attnPending(summary.pending.count)}</strong><small>{t.viewPending}</small></span>
+                    <ChevronIcon size={18} />
+                  </Link>
+                ) : null}
+                {summary.disputed.count > 0 ? (
+                  <Link href="/records?filter=disputed" className="attn disputed">
+                    <span className="a-ico"><AlertIcon size={20} /></span>
+                    <span className="a-text"><strong>{t.attnDisputed(summary.disputed.count)}</strong><small>{t.reviewDisputed}</small></span>
+                    <ChevronIcon size={18} />
+                  </Link>
+                ) : null}
+              </section>
+
+              {summary.byContractor.length > 0 ? (
+                <section className="card">
+                  <div className="h2row"><h2>{t.myContractors}</h2><Link href="/wages" className="link">{t.viewAll}</Link></div>
+                  {summary.byContractor.map((c) => (
+                    <div key={c.contractorId} className="bc-row">
+                      <span className="cav" aria-hidden="true">{c.name.slice(0, 1)}</span>
+                      <div className="bc-name">
+                        <strong>{c.name}</strong>
+                        <div className="muted small">{t.confirmedBalance}</div>
+                      </div>
+                      <div className={`amount ${c.confirmed.balance < 0 ? "payment" : "work"}`}>{inr(c.confirmed.balance)}</div>
+                    </div>
+                  ))}
+                </section>
+              ) : null}
+            </>
+          ) : null}
+
+          <section className="card">
+            <div className="h2row"><h2>{t.recent}</h2><Link href="/records" className="link">{t.viewAll}</Link></div>
+            <ul className="entries">
+              {entries.slice(0, 5).map((e) => <EntryRow key={e.id} entry={e} highlight={e.id === newId} />)}
+              {ready && entries.length === 0 ? <li className="empty">{t.noEntries}</li> : null}
+            </ul>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

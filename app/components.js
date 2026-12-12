@@ -1,20 +1,26 @@
 "use client";
 
 import { useLang } from "./lang";
+import { HammerIcon, RupeeIcon, CheckIcon, ClockIcon, AlertIcon } from "./icons";
 
 export const inr = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
 
-export function EntryRow({ entry, children, showWorker = false }) {
+const STATUS_ICON = { pending: ClockIcon, confirmed: CheckIcon, disputed: AlertIcon };
+
+export function EntryRow({ entry, children, showWorker = false, highlight = false }) {
   const { t } = useLang();
   const cls = entry.status;
   const title = entry.kind === "work" ? t.work(entry.days, entry.rate, entry.hours) : entry.isAdvance ? t.advance : t.payment;
   const sign = entry.kind === "work" ? "+" : "−";
+  const Icon = entry.kind === "work" ? HammerIcon : RupeeIcon;
+  const SIcon = STATUS_ICON[entry.status] ?? ClockIcon;
   // A worker sees which contractor an entry is with; a contractor sees which worker sent it.
   const who = showWorker ? entry.workerName : entry.contractorName;
   return (
-    <li className={`entry ${cls}`}>
+    <li className={`entry ${cls}${highlight ? " fresh" : ""}`}>
       <div className="entry-main">
-        <div>
+        <span className={`entry-ico ${entry.kind}`}><Icon size={20} /></span>
+        <div className="entry-body">
           <strong>{title}</strong>
           <div className="muted">{entry.date}{who ? ` · ${who}` : ""}</div>
           {entry.transcript ? <div className="quote">“{entry.transcript}” <em>({entry.source})</em></div> : null}
@@ -22,7 +28,7 @@ export function EntryRow({ entry, children, showWorker = false }) {
         </div>
         <div className="entry-side">
           <div className={`amount ${entry.kind}`}>{sign}{inr(entry.amount)}</div>
-          <span className={`badge ${cls}`}>{t.status[entry.status]}</span>
+          <span className={`badge ${cls}`}><SIcon size={12} strokeWidth={3} />{t.status[entry.status]}</span>
         </div>
       </div>
       {children}

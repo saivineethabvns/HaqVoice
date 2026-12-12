@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { parseYesNo } from "@/lib/parser";
 import { understand, answerConfirm, stateFor } from "@/lib/dialog";
 import { interpretWithLlm } from "@/lib/llm";
+import { askLedger } from "@/lib/assistant";
 import { balanceMessage } from "@/lib/messages";
 import { getDb } from "@/lib/db";
 import { listContractors, summarise } from "@/lib/ledger";
@@ -49,6 +50,17 @@ export async function POST(req) {
   if (out.state === "unknown" && !body.draft) {
     const llm = await interpretWithLlm({ text, contractors, hint, today });
     if (llm) out = { ...stateFor(llm, today), source: "llm" };
+  }
+
+  // Still not a record or a balance check? It may be a free-form question about the worker's own records.
+  // The assistant uses read-only tools and its answer is checked against the data (see lib/assistant.js).
+  if (out.state === "unknown" && !body.draft) {
+    const lang = ["hi", "te", "en"].includes(body.lang) ? body.lang : "en";
+    const ans = await askLedger({ db, workerId: worker.id, question: text, lang });
+    if (ans) {
+      const reply = { hi: "", te: "", en: "", [lang]: ans.text };
+      return NextResponse.json({ state: "answer", parsed: { intent: "question" }, reply, source: "llm", tools: ans.tools });
+    }
   }
 
   if (out.state === "balance") {

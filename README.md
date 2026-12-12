@@ -34,7 +34,7 @@ Computed in code in [lib/ledger.js](lib/ledger.js):
 
 ## Optional AI help (off by default)
 
-Set `ANTHROPIC_API_KEY` (see [.env.example](.env.example)) and a language model handles only sentences the rules cannot read ([lib/llm.js](lib/llm.js)).
+Set `OPENAI_API_KEY` (see [.env.example](.env.example)) and a language model handles only sentences the rules cannot read ([lib/llm.js](lib/llm.js)).
 
 - It extracts facts as a forced tool call. It never saves, calculates or sets status.
 - Code checks every value: a number must be in the worker's words, the contractor must be known, and dates are worked out by the server.
@@ -42,12 +42,22 @@ Set `ANTHROPIC_API_KEY` (see [.env.example](.env.example)) and a language model 
 - Only the spoken sentence and contractor names are sent. Not the worker's name or stored records.
 - Any error or timeout falls back to "please say it again".
 
+### Ask your ledger (AI assistant, same optional key)
+
+If the worker asks a free-form question ("how much does Raju owe me this week?", "which entries were disputed and why?"), [lib/assistant.js](lib/assistant.js) runs a small tool-using agent:
+
+- **Read-only tools** (`get_balance`, `list_entries`). The worker id is fixed by the server; the model cannot pick another worker.
+- **Maths stays in code.** Totals come from `summarise()`. The model only phrases the answer, in the worker's language, for reading aloud.
+- **Grounding check.** Every number in the answer must appear in the tool results, otherwise the answer is discarded.
+- **What is sent:** the question and that worker's entries (dates, amounts, statuses, contractor names, dispute reasons). Not the worker's name, transcripts or contact details.
+- Tested with a fake model only (`tests/assistant.test.js`).
+
 ## Limits
 
 - **No login.** A pilot would add phone OTP.
 - **The confirmation link is the contractor's only credential.** Anyone with the link can answer.
 - **WhatsApp sharing** is a `wa.me` link. The server sends nothing.
-- **The AI path** is tested with a fake model only, not the live API.
+- **The AI paths** (extraction and ask-your-ledger) are tested with a fake model only, not the live API.
 - **Hindi and Telugu wording** has not had a native-speaker review.
 - **Demo data** is seeded: three workers (Hindi, Telugu, English) and two contractors (Raju, Suresh).
 - **Not legal proof.** It is a dated, shared record that makes disputes visible.

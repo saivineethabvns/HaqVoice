@@ -1,0 +1,15 @@
+# Render Blueprint: free web service that runs the existing Dockerfile.
+# Free tier note: the disk is ephemeral, so the SQLite DB resets to the seeded demo data on every
+# restart/redeploy, and the service sleeps after ~15 min idle (first request then takes ~1 min).
+services:
+  - type: web
+    name: haqvoice
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: DB_PATH
+        value: /tmp/haqvoice.db
+      # Optional AI help. Leave unset to keep it off.
+      - key: OPENAI_API_KEY
+        sync: false

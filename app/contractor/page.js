@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { EntryRow, inr } from "../components";
 import { useLang } from "../lang";
+import { CheckIcon, CloseIcon } from "../icons";
 
 export default function ContractorPage() {
   const { t } = useLang();
@@ -49,7 +50,7 @@ export default function ContractorPage() {
 
   return (
     <div className="stack">
-      <section className="card">
+      <section className="card" style={{ maxWidth: 520 }}>
         <label className="field">
           {t.contractorLabel}
           <select value={contractorId ?? ""} onChange={(e) => setContractorId(Number(e.target.value))}>
@@ -73,8 +74,8 @@ export default function ContractorPage() {
                   onChange={(ev) => setReasons({ ...reasons, [e.id]: ev.target.value })}
                   aria-label={`Reason for entry ${e.id}`}
                 />
-                <button className="yes" onClick={() => resolve(e.id, "confirmed")}>{t.confirm}</button>
-                <button className="no" onClick={() => resolve(e.id, "disputed")}>{t.dispute}</button>
+                <button className="yes" onClick={() => resolve(e.id, "confirmed")}><CheckIcon size={18} />{t.confirm}</button>
+                <button className="no" onClick={() => resolve(e.id, "disputed")}><CloseIcon size={18} />{t.dispute}</button>
               </div>
             </EntryRow>
           ))}

@@ -75,27 +75,27 @@ test("full call with a fake API: forced tool call, sends only the sentence and c
   let seen;
   const fakeFetch = async (url, init) => {
     seen = { url, body: JSON.parse(init.body), headers: init.headers };
-    return { ok: true, json: async () => ({ content: [{ type: "tool_use", name: "record", input: { intent: "record_work", contractor_name: "Raju", date: "today", hours: 8, daily_wage: 800 } }] }) };
+    return { ok: true, json: async () => ({ choices: [{ message: { tool_calls: [{ id: "c1", type: "function", function: { name: "record", arguments: JSON.stringify({ intent: "record_work", contractor_name: "Raju", date: "today", hours: 8, daily_wage: 800 }) } }] } }] }) };
   };
   const out = await interpretWithLlm(
     { text: "Aaj Raju ke site pe 8 ghante kaam kiya, 800 rupaye daily", contractors, today },
-    { env: { ANTHROPIC_API_KEY: "test-key" }, fetchImpl: fakeFetch }
+    { env: { OPENAI_API_KEY: "test-key" }, fetchImpl: fakeFetch }
   );
   assert.equal(out.rate, 800);
-  assert.equal(seen.url, "https://api.anthropic.com/v1/messages");
-  assert.equal(seen.headers["x-api-key"], "test-key");
-  assert.deepEqual(seen.body.tool_choice, { type: "tool", name: "record" });
+  assert.equal(seen.url, "https://api.openai.com/v1/chat/completions");
+  assert.equal(seen.headers.authorization, "Bearer test-key");
+  assert.deepEqual(seen.body.tool_choice, { type: "function", function: { name: "record" } });
   const sent = JSON.stringify(seen.body);
   assert.ok(sent.includes("Raju") && sent.includes("Suresh"));
   assert.ok(!/Ramesh|Lakshmi|Daniel/.test(sent), "worker names must not be sent");
 });
 
 test("errors, bad statuses and timeouts fall back to null instead of throwing", async () => {
-  const env = { ANTHROPIC_API_KEY: "k" };
+  const env = { OPENAI_API_KEY: "k" };
   const args = { text: "Raju kaam 800", contractors, today };
   assert.equal(await interpretWithLlm(args, { env, fetchImpl: async () => { throw new Error("network down"); } }), null);
   assert.equal(await interpretWithLlm(args, { env, fetchImpl: async () => ({ ok: false, status: 500 }) }), null);
-  assert.equal(await interpretWithLlm(args, { env, fetchImpl: async () => ({ ok: true, json: async () => ({ content: [] }) }) }), null);
+  assert.equal(await interpretWithLlm(args, { env, fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [] }) }) }), null);
   const hang = (_u, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
   assert.equal(await interpretWithLlm(args, { env, fetchImpl: hang, timeoutMs: 20 }), null);
 });
