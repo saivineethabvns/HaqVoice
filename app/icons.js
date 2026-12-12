@@ -25,3 +25,5 @@ export const WalletIcon = I(<><path d="M3 7a2 2 0 0 1 2-2h14v4M3 7v11a2 2 0 0 0 
 export const HelpIcon = I(<><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01" /></>);
 export const EditIcon = I(<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />);
 export const ChevronIcon = I(<path d="m9 6 6 6-6 6" />);
+export const LogoutIcon = I(<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10" />);
+export const BackspaceIcon = I(<path d="M21 5H9l-6 7 6 7h12V5zM13 9l4 6M17 9l-4 6" />);

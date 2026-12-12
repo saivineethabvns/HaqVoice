@@ -7,8 +7,9 @@ import { useLang } from "./lang";
 import { useWorker } from "./worker";
 import { useAssist } from "./assist";
 import { MSG } from "../lib/messages";
+import { LOGIN_MSG } from "../lib/nav";
 import { speak } from "./speech";
-import { SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, HelpIcon, BriefcaseIcon } from "./icons";
+import { LogoutIcon, SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, HelpIcon, BriefcaseIcon } from "./icons";
 
 function useNav() {
   const { t } = useLang();
@@ -24,10 +25,11 @@ function useNav() {
 export function Header() {
   const path = usePathname();
   const { lang, setLang, t } = useLang();
-  const { workers, workerId, setWorkerId, worker } = useWorker();
+  const { worker, workerId, logout } = useWorker();
   const nav = useNav();
   const { assist, setAssist } = useAssist();
-  const workerArea = !path.startsWith("/contractor") && !path.startsWith("/confirm");
+  const workerArea = !path.startsWith("/contractor") && !path.startsWith("/confirm") && !path.startsWith("/login");
+  const showNav = !path.startsWith("/login") && !path.startsWith("/confirm") && (workerId || path.startsWith("/contractor"));
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -38,7 +40,7 @@ export function Header() {
             <small>{t.tagline}</small>
           </span>
         </Link>
-        <nav className="tabs" aria-label="Main">
+        <nav className="tabs" aria-label="Main" hidden={!showNav}>
           {nav.map(({ href, label, Icon }) => (
             <Link key={href} href={href} className={(href === "/" ? path === "/" : path.startsWith(href)) ? "tab active" : "tab"}>
               <Icon size={18} /><span>{label}</span>
@@ -46,21 +48,14 @@ export function Header() {
           ))}
         </nav>
         <div className="top-controls">
-          {workerArea && workers.length > 0 ? (
-            <label className="switcher" title="Demo: switch worker">
-              <span className="sw-avatar" aria-hidden="true">{(worker?.name ?? "?").slice(0, 1)}</span>
-              <select
-                aria-label="Demo user"
-                value={workerId ?? ""}
-                onChange={(e) => {
-                  const w = workers.find((x) => x.id === Number(e.target.value));
-                  setWorkerId(w.id);
-                  if (w.language) setLang(w.language); // each demo user speaks their own language
-                }}
-              >
-                {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </select>
-            </label>
+          {workerArea && worker ? (
+            <div className="whoami">
+              <span className="sw-avatar" aria-hidden="true">{worker.name.slice(0, 1)}</span>
+              <span className="who-name">{worker.name.split(" ")[0]}</span>
+              <button type="button" className="logout-btn" onClick={async () => { speak(LOGIN_MSG.loggedOut[lang], LANGS[lang].recog); await logout(); }} title={t.logout} aria-label={t.logout}>
+                <LogoutIcon size={18} /><span>{t.logout}</span>
+              </button>
+            </div>
           ) : null}
           <button
             type="button"
@@ -91,7 +86,8 @@ export function Header() {
 export function BottomNav() {
   const path = usePathname();
   const nav = useNav();
-  if (path.startsWith("/confirm")) return null;
+  const { workerId } = useWorker();
+  if (path.startsWith("/confirm") || path.startsWith("/login") || (!workerId && !path.startsWith("/contractor"))) return null;
   return (
     <nav className="bottomnav" aria-label="Main">
       {nav.map(({ href, label, Icon }) => {

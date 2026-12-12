@@ -5,6 +5,7 @@ import { interpretWithLlm } from "@/lib/llm";
 import { askLedger } from "@/lib/assistant";
 import { balanceMessage } from "@/lib/messages";
 import { getDb } from "@/lib/db";
+import { sessionWorkerId } from "@/lib/session";
 import { listContractors, summarise } from "@/lib/ledger";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,9 @@ export async function POST(req) {
     return NextResponse.json(answerConfirm({ text, parsed: body.parsed, contractors, today }));
   }
 
-  const worker = db.prepare("SELECT id FROM workers WHERE id = ?").get(Number(body.workerId));
+  const me = await sessionWorkerId();
+  if (!me) return NextResponse.json({ error: "login required" }, { status: 401 });
+  const worker = db.prepare("SELECT id FROM workers WHERE id = ?").get(me);
   if (!worker) return NextResponse.json({ error: "unknown worker" }, { status: 400 });
 
   const alternatives = Array.isArray(body.alternatives) ? body.alternatives.slice(0, 5).map((a) => String(a).slice(0, 400)) : [];

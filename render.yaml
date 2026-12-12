@@ -10,6 +10,8 @@ services:
     envVars:
       - key: DB_PATH
         value: /tmp/haqvoice.db
+      - key: SESSION_SECRET
+        generateValue: true
       # Optional AI help. Leave unset to keep it off.
       - key: OPENAI_API_KEY
         sync: false
