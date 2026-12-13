@@ -8,7 +8,7 @@ import { LOGIN_MSG } from "../../lib/nav";
 import { useLang } from "../lang";
 import { useWorker } from "../worker";
 import { SpeakButton } from "../assist";
-import { speak, stopSpeaking, listenOnce, getRecognition } from "../speech";
+import { speak, stopSpeaking, listenOnce, loadVoiceConfig, voiceSupported } from "../speech";
 import { parseYesNo } from "../../lib/parser";
 import { spokenPhone, spokenPassword, readDigits, VOICE_LOGIN } from "../../lib/voicelogin";
 import { MicIcon } from "../icons";
@@ -28,7 +28,7 @@ export default function LoginPage() {
 
   useEffect(() => { if (authReady && role) router.replace(role === "contractor" ? "/contractor" : "/"); }, [authReady, role, router]);
 
-  useEffect(() => { setVoiceOk(!!getRecognition()); return () => { stopRef.current = true; stopSpeaking(); }; }, []);
+  useEffect(() => { loadVoiceConfig().then(() => setVoiceOk(voiceSupported())); return () => { stopRef.current = true; stopSpeaking(); }; }, []);
 
   function submit(e) {
     e.preventDefault();
@@ -54,7 +54,7 @@ export default function LoginPage() {
   // Guided voice login: ask for the mobile number, read it back, ask for the password, then log in.
   async function voiceLogin() {
     const recog = LANGS[lang].recog;
-    if (!getRecognition()) { fail(VOICE_LOGIN.noMic[lang]); return; }
+    if (!voiceSupported()) { fail(VOICE_LOGIN.noMic[lang]); return; }
     stopRef.current = false;
     setError("");
     const ask = async (step, msg) => { setVoice({ step, prompt: msg[lang], heard: "" }); await speak(msg[lang], recog); };

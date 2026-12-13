@@ -31,7 +31,7 @@ export function stopSpeaking() {
 
 // ---------- speech recognition ----------
 
-export function getRecognition() {
+function getRecognition() {
   if (typeof window === "undefined") return null;
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
@@ -40,7 +40,7 @@ export function getRecognition() {
  * Listen once. Resolves { text, confidence, alternatives }. `onInterim` receives the live transcript.
  * confidence is 0 when the browser did not report one (never treat 0 as "unsure").
  */
-export function listenOnce(lang, onInterim) {
+function listenBrowser(lang, onInterim) {
   return new Promise((resolve, reject) => {
     const SR = getRecognition();
     if (!SR) return reject(new Error("unsupported"));
@@ -64,4 +64,86 @@ export function listenOnce(lang, onInterim) {
     rec.onend = () => resolve({ text, confidence, alternatives });
     try { rec.start(); } catch (err) { reject(err); }
   });
+}
+
+// ---------- Wispr Flow (via our server) with the browser recogniser as the fallback ----------
+
+import { downsample, encodeWav, toBase64 } from "../lib/wav.js";
+
+let wispr = { loaded: false, enabled: false, failures: 0 };
+
+/** Ask the server once whether Wispr Flow is configured. */
+export async function loadVoiceConfig() {
+  if (wispr.loaded) return;
+  try {
+    const d = await fetch("/api/wispr/status").then((r) => r.json());
+    wispr.enabled = !!d.enabled;
+  } catch { /* stay on the browser recogniser */ }
+  wispr.loaded = true;
+}
+
+export const wisprActive = () => wispr.enabled && wispr.failures < 2 && typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+/** True when some speech engine is available (Wispr Flow or the browser's own). */
+export const voiceSupported = () => wisprActive() || !!getRecognition();
+export const voiceEngine = () => (wisprActive() ? "wispr" : getRecognition() ? "browser" : "none");
+
+/** Record one utterance: stops after a pause, or after maxMs. Resolves base64 16 kHz WAV, or "" when nothing was said. */
+async function recordUtterance({ maxMs = 12000, silenceMs = 1300, noSpeechMs = 6000, onLevel } = {}) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  const started = performance.now();
+  let heard = false, lastVoice = started;
+  const done = new Promise((resolve) => {
+    node.onaudioprocess = (e) => {
+      const data = new Float32Array(e.inputBuffer.getChannelData(0));
+      chunks.push(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+      const rms = Math.sqrt(sum / data.length);
+      onLevel?.(rms);
+      const now = performance.now();
+      if (rms > 0.02) { heard = true; lastVoice = now; }
+      if (now - started > maxMs || (heard && now - lastVoice > silenceMs) || (!heard && now - started > noSpeechMs)) resolve();
+    };
+  });
+  src.connect(node);
+  node.connect(ctx.destination);
+  await done;
+  node.disconnect(); src.disconnect();
+  stream.getTracks().forEach((t) => t.stop());
+  const rate = ctx.sampleRate;
+  await ctx.close();
+  if (!heard) return "";
+  const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  return toBase64(encodeWav(downsample(all, rate)));
+}
+
+async function listenWispr(lang, onInterim) {
+  onInterim?.("…");
+  const audio = await recordUtterance();
+  if (!audio) return { text: "", confidence: 0, alternatives: [] };
+  onInterim?.("…");
+  const l = lang.split("-")[0];
+  const res = await fetch("/api/wispr/transcribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ audio, lang: l }) });
+  if (!res.ok) { wispr.failures++; throw new Error("wispr-failed"); }
+  const { text } = await res.json();
+  wispr.failures = 0;
+  onInterim?.(text);
+  return { text, confidence: 0, alternatives: text ? [text] : [] };
+}
+
+/** Listen once. Same result shape either way: { text, confidence, alternatives }. */
+export function listenOnce(lang, onInterim) {
+  if (wisprActive()) {
+    return listenWispr(lang, onInterim).catch((e) => {
+      if (e.message === "wispr-failed" && getRecognition()) return listenBrowser(lang, onInterim); // this try fell back to the browser
+      throw e;
+    });
+  }
+  return listenBrowser(lang, onInterim);
 }

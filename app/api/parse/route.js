@@ -3,12 +3,21 @@ import { parseYesNo } from "@/lib/parser";
 import { understand, answerConfirm, stateFor } from "@/lib/dialog";
 import { interpretWithLlm } from "@/lib/llm";
 import { askLedger } from "@/lib/assistant";
+import { llmEnabled } from "@/lib/llm";
+import { buildInsights } from "@/lib/insights";
+import { isQuestion, answerLocal } from "@/lib/localqa";
 import { balanceMessage } from "@/lib/messages";
 import { getDb } from "@/lib/db";
 import { sessionWorkerId } from "@/lib/session";
-import { listContractors, summarise } from "@/lib/ledger";
+import { listContractors, summarise, listEntries } from "@/lib/ledger";
 
 export const dynamic = "force-dynamic";
+
+const AI_DOWN = {
+  hi: "मेरा AI सहायक अभी उपलब्ध नहीं है। आप पूछ सकते हैं: इस हफ़्ते कितना कमाया, किस ठेकेदार पर ध्यान रखूँ, या काम और भुगतान बोलकर दर्ज कीजिए।",
+  te: "నా AI సహాయకుడు ప్రస్తుతం అందుబాటులో లేడు. మీరు అడగవచ్చు: ఈ వారం ఎంత సంపాదించాను, ఏ కాంట్రాక్టర్‌పై జాగ్రత్త, లేదా పని, చెల్లింపు చెప్పి నమోదు చేయండి.",
+  en: "My AI helper is not available right now. You can ask: how much I earned this week, which contractor to watch, or record work and payments by speaking.",
+};
 
 function localToday() {
   const d = new Date();
@@ -43,10 +52,30 @@ export async function POST(req) {
   const worker = db.prepare("SELECT id FROM workers WHERE id = ?").get(me);
   if (!worker) return NextResponse.json({ error: "unknown worker" }, { status: 400 });
 
+  const history = Array.isArray(body.history) ? body.history : [];
+  const lang = ["hi", "te", "en"].includes(body.lang) ? body.lang : "en";
+  // A question (not a wage sentence): answer the common ones straight from the worker's own analysis, with no AI.
+  const question = !body.draft && isQuestion(text);
+  // With an AI key set, any question goes to the assistant first; it reads the worker's own data with tools.
+  if (question && llmEnabled()) {
+    let aiError = null;
+    const ans = await askLedger({ db, workerId: worker.id, question: text, lang, history }, { onError: (e) => { aiError = e; } });
+    if (ans) return NextResponse.json({ state: "answer", parsed: { intent: "question" }, reply: { hi: "", te: "", en: "", [lang]: ans.text }, source: "llm", tools: ans.tools });
+    if (aiError) console.warn(`[assistant] AI unavailable: ${aiError}`);
+  }
+  if (question) {
+    const w = db.prepare("SELECT name, daily_rate AS dailyRate FROM workers WHERE id = ?").get(worker.id);
+    const insights = buildInsights(listEntries(db, { workerId: worker.id }), new Date(), { dailyRate: w.dailyRate });
+    const local = answerLocal({ text, insights, name: w.name.split(" ")[0] });
+    if (local) return NextResponse.json({ state: "answer", parsed: { intent: "question" }, reply: local, source: "local" });
+  }
+
   const alternatives = Array.isArray(body.alternatives) ? body.alternatives.slice(0, 5).map((a) => String(a).slice(0, 400)) : [];
   const hint = ["work", "payment", "balance"].includes(body.hint) ? body.hint : undefined;
   let out = understand({ text, alternatives, draft: body.draft, contractors, today, hint });
   out.source = "rules";
+  // "main kaise kaam kar raha hoon" contains "kaam" but is a question, not a work entry: never ask "which contractor?" for it.
+  if (question && out.state === "ask") out = stateFor({ intent: "unknown", date: today, missing: [], notes: [] }, today);
 
   // Optional AI fallback: only for a NEW sentence the rules could not understand, and only if a key is configured.
   // It extracts facts; the same checks, the read-back and the worker's "yes" still apply before anything is saved.
@@ -58,11 +87,16 @@ export async function POST(req) {
   // Still not a record or a balance check? It may be a free-form question about the worker's own records.
   // The assistant uses read-only tools and its answer is checked against the data (see lib/assistant.js).
   if (out.state === "unknown" && !body.draft) {
-    const lang = ["hi", "te", "en"].includes(body.lang) ? body.lang : "en";
-    const ans = await askLedger({ db, workerId: worker.id, question: text, lang });
+    let aiError = null;
+    const ans = await askLedger({ db, workerId: worker.id, question: text, lang, history }, { onError: (e) => { aiError = e; } });
     if (ans) {
       const reply = { hi: "", te: "", en: "", [lang]: ans.text };
       return NextResponse.json({ state: "answer", parsed: { intent: "question" }, reply, source: "llm", tools: ans.tools });
+    }
+    // Say the real reason instead of a vague "I didn't understand" when the AI helper itself is the problem.
+    if (aiError) {
+      console.warn(`[assistant] AI unavailable: ${aiError}`);
+      out = { ...out, aiError, reply: AI_DOWN };
     }
   }
 

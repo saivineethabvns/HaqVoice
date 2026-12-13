@@ -97,3 +97,56 @@ test("voice: 'how am I doing this week' opens insights; wage sentences are not h
   assert.equal(detectNav("worked for Raju this week"), null);
   assert.equal(detectNav("record work for my week"), null);
 });
+
+test("voice: Hindi, Hinglish and Telugu ways of asking 'how am I doing'", () => {
+  for (const q of ["मैं कैसे काम कर रहा हूँ", "main kaise kaam kar raha hoon", "मेरा काम कैसा चल रहा है", "मेरा हिसाब", "mera hisab", "इस हफ्ते कैसा रहा", "నేను ఎలా పని చేస్తున్నాను", "నా లెక్క ఎలా ఉంది", "how is it going this week"]) {
+    assert.equal(detectNav(q)?.href, "/insights", q);
+  }
+});
+
+test("voice: work statements with 'kaam' are still not navigation", () => {
+  for (const q of ["main kaam kar raha hoon", "आज राजू के लिए काम किया", "kaam kiya Raju ke liye", "నేను పని చేశాను"]) {
+    assert.equal(detectNav(q), null, q);
+  }
+});
+
+import { isQuestion, answerLocal } from "../lib/localqa.js";
+import { askLedger, runTool } from "../lib/assistant.js";
+
+const ramesh = () => buildInsights(listEntries(openMemoryDb(), { workerId: 1 }), new Date(), { dailyRate: 700 });
+
+test("isQuestion: questions yes, wage sentences and numbers no", () => {
+  for (const q of ["मैं कैसे काम कर रहा हूँ", "इस हफ्ते मैंने कितना कमाया", "which contractor is slowest to pay me?", "naa lekkalu ela unnayi", "am i doing ok"]) assert.equal(isQuestion(q), true, q);
+  for (const q of ["aaj Raju ke liye kaam kiya", "worked 8 hours for Raju, 800 rupees", "Raju ne 2000 diye", "आज राजू के लिए काम किया"]) assert.equal(isQuestion(q), false, q);
+});
+
+test("answerLocal: earnings, ranking, disputes, pending, status and help are answered in all 3 languages", () => {
+  const i = ramesh();
+  for (const q of ["इस हफ्ते मैंने कितना कमाया", "how much did I earn this week", "which contractor should I be careful with", "kisne aapatti ki", "what is pending approval", "मैं कैसे काम कर रहा हूँ", "what can you do"]) {
+    const a = answerLocal({ text: q, insights: i, name: "Ramesh" });
+    assert.ok(a && a.hi && a.te && a.en, q);
+  }
+  assert.match(answerLocal({ text: "how much did I earn this week", insights: i }).en, /This week: \d+ days?/);
+  assert.match(answerLocal({ text: "why was my record disputed", insights: i }).en, /Site band tha/);
+});
+
+test("answerLocal: an unknown topic returns null so the AI can take over", () => {
+  assert.equal(answerLocal({ text: "what is the capital of France", insights: ramesh() }), null);
+});
+
+test("assistant get_insights tool is server-computed and scoped to the worker", () => {
+  const db = openMemoryDb();
+  const r = runTool(db, 1, "get_insights", {});
+  assert.equal(r.total_owed_to_worker, 4000);
+  assert.ok(r.contractors.find((c) => c.name === "Raju"));
+  assert.ok(Array.isArray(r.warnings));
+});
+
+test("assistant reports why it failed (quota) while still returning null", async () => {
+  let reason = null;
+  const r = await askLedger({ db: openMemoryDb(), workerId: 1, question: "how am I doing" }, {
+    env: { OPENAI_API_KEY: "x" }, fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({}) }), onError: (e) => { reason = e; },
+  });
+  assert.equal(r, null);
+  assert.equal(reason, "quota");
+});

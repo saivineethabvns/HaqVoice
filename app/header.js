@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LANGS } from "../lib/messages";
@@ -8,7 +9,7 @@ import { useWorker } from "./worker";
 import { useAssist } from "./assist";
 import { MSG } from "../lib/messages";
 import { LOGIN_MSG } from "../lib/nav";
-import { speak } from "./speech";
+import { speak, loadVoiceConfig, voiceEngine } from "./speech";
 import { LogoutIcon, SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, ChartIcon, HelpIcon, BriefcaseIcon } from "./icons";
 
 function useNav() {
@@ -106,5 +107,7 @@ export function BottomNav() {
 
 export function Footer() {
   const { t } = useLang();
-  return <footer className="foot">{t.footer}</footer>;
+  const [engine, setEngine] = useState("none");
+  useEffect(() => { loadVoiceConfig().then(() => setEngine(voiceEngine())); }, []);
+  return <footer className="foot">{t.footer}{engine === "wispr" ? <span className="wispr-badge"> · {t.voiceByWispr}</span> : null}</footer>;
 }

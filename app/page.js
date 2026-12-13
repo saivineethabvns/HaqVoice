@@ -7,7 +7,7 @@ import { useLang } from "./lang";
 import { useWorker } from "./worker";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { speak, missingVoice, stopSpeaking, listenOnce, getRecognition } from "./speech";
+import { speak, missingVoice, stopSpeaking, listenOnce, loadVoiceConfig, voiceSupported } from "./speech";
 import { useAssist, SpeakButton } from "./assist";
 import { detectNav, NAV_MSG, disputesMessage } from "../lib/nav";
 import { summaryText } from "../lib/insights-text";
@@ -61,6 +61,7 @@ export default function WorkerPage() {
   const stageRef = useRef("idle");
   const draftRef = useRef(null);
   const hintRef = useRef(null);
+  const chatRef = useRef([]); // last few question/answer turns, so follow-ups ("and last month?") make sense
   const sourceRef = useRef({ text: "", source: "voice" });
   const shareRef = useRef(null);
   const replyRef = useRef(null);
@@ -71,7 +72,7 @@ export default function WorkerPage() {
   const setDraft = (d) => { draftRef.current = d; setDraftView(d); };
   const setShareBoth = (s) => { shareRef.current = s; setShare(s); };
 
-  useEffect(() => { setVoiceOk(!!getRecognition()); }, []);
+  useEffect(() => { loadVoiceConfig().then(() => setVoiceOk(voiceSupported())); }, []);
 
   // Warn (once voices have loaded) when the browser can't speak the chosen language.
   useEffect(() => {
@@ -215,6 +216,7 @@ export default function WorkerPage() {
       const { data } = await post("/api/parse", {
         text, alternatives, workerId, today, lang: langRef.current.lang,
         hint: hintRef.current ?? undefined,
+        history: chatRef.current,
         draft: stageNow === "ask" ? draftRef.current : undefined,
       });
 
@@ -222,6 +224,7 @@ export default function WorkerPage() {
       if (data.state === "answer") { // free-form question answered by the AI assistant
         resetConversation();
         setPhase("idle");
+        chatRef.current = [...chatRef.current, { role: "user", content: text }, { role: "assistant", content: data.reply?.[langRef.current.lang] || data.reply?.en || "" }].slice(-8);
         await say(data.reply);
         return;
       }
@@ -520,6 +523,7 @@ export default function WorkerPage() {
                 <input ref={typedRef} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={asking || stage === "ask" ? t.answerHint : ui.placeholder} aria-label="Type" disabled={busy} />
                 <button type="submit" disabled={busy} aria-label={t.send}><SendIcon size={18} />{t.send}</button>
               </form>
+              <p className="muted small wispr-hint">{t.wisprHint}</p>
             </details>
           </section>
         </div>
