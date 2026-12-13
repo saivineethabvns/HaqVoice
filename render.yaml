@@ -6,12 +6,15 @@ services:
     name: haqvoice
     runtime: docker
     plan: free
-    healthCheckPath: /
+    healthCheckPath: /api/health
     envVars:
       - key: DB_PATH
         value: /tmp/haqvoice.db
       - key: SESSION_SECRET
         generateValue: true
+      # One-click demo login link: https://<site>/api/auth/demo?as=worker&key=<this value>. Leave unset to turn it off.
+      - key: DEMO_LINK_KEY
+        sync: false
       # Optional AI help. Leave unset to keep it off.
       - key: OPENAI_API_KEY
         sync: false
