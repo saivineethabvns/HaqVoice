@@ -5,6 +5,15 @@ A voice-first, two-sided wage record for daily-wage construction workers in Indi
 Scaler × Wispr Flow hackathon, Round 2. \
 Theme: Livelihoods and small business.
 
+## Live links
+
+Workers site:
+https://haqvoice-uo8q.onrender.com/api/auth/demo?as=worker&key=demo2026abc
+
+Contractors site:
+https://haqvoice-uo8q.onrender.com/api/auth/demo?as=contractor&key=demo2026abc
+
+
 ## Run it
 
 ```bash
