@@ -143,10 +143,10 @@ export async function loadVoiceConfig() {
 export const wisprActive = () => wispr.enabled && wispr.failures < 2 && typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 /** True when some speech engine is available (Wispr Flow or the browser's own). */
 export const voiceSupported = () => wisprActive() || !!getRecognition();
-export const voiceEngine = () => (wisprActive() ? "wispr" : getRecognition() ? "browser" : "none");
+export const voiceEngine = () => (getRecognition() ? "browser" : wisprActive() ? "wispr" : "none");
 
 /** Record one utterance: stops after a pause, or after maxMs. Resolves base64 16 kHz WAV, or "" when nothing was said. */
-async function recordUtterance({ maxMs = 12000, silenceMs = 800, noSpeechMs = 5000, onLevel } = {}) {
+async function recordUtterance({ maxMs = 12000, silenceMs = 1300, noSpeechMs = 6000, onLevel } = {}) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream);
@@ -197,6 +197,15 @@ async function listenWispr(lang, onInterim) {
 
 /** Listen once. Same result shape either way: { text, confidence, alternatives }. */
 export function listenOnce(lang, onInterim, stopWhen) {
+  // The browser recogniser is the first choice (live words, alternatives for "800 vs 1800"). Wispr Flow takes over when the
+  // browser has no recogniser, or when the browser's service fails (network / service error), but not for a denied mic.
+  if (getRecognition()) {
+    return listenBrowser(lang, onInterim, stopWhen).catch((e) => {
+      const fatal = ["not-allowed", "service-not-allowed", "audio-capture"].includes(e?.message);
+      if (!fatal && wisprActive()) return listenWispr(lang, onInterim);
+      throw e;
+    });
+  }
   if (wisprActive()) {
     return listenWispr(lang, onInterim).catch((e) => {
       if (e.message === "wispr-failed" && getRecognition()) return listenBrowser(lang, onInterim); // this try fell back to the browser
