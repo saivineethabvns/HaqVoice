@@ -9,6 +9,7 @@ import { useWorker } from "./worker";
 import { useAssist } from "./assist";
 import { MSG } from "../lib/messages";
 import { LOGIN_MSG } from "../lib/nav";
+import { passkeysSupported, passkeyRegister } from "./passkey";
 import { speak, loadVoiceConfig, voiceEngine } from "./speech";
 import { LogoutIcon, SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, ChartIcon, HelpIcon, BriefcaseIcon } from "./icons";
 
@@ -30,6 +31,11 @@ export function Header() {
   const { lang, setLang, t } = useLang();
   const { user, role, logout } = useWorker();
   const nav = useNav();
+  const [canPasskey, setCanPasskey] = useState(false);
+  useEffect(() => {
+    if (!user) return;
+    passkeysSupported().then((ok) => setCanPasskey(ok && !localStorage.getItem("hv_passkey_" + role + user.id)));
+  }, [user, role]);
   const { assist, setAssist } = useAssist();
   const authPage = path.startsWith("/login") || path.startsWith("/signup") || path.startsWith("/confirm");
   const showNav = !authPage && !!role;
@@ -55,6 +61,11 @@ export function Header() {
             <div className="whoami">
               <span className="sw-avatar" aria-hidden="true">{user.name.slice(0, 1)}</span>
               <span className="who-name">{user.name.split(" ")[0]}</span>
+              {canPasskey ? (
+                <button type="button" className="logout-btn" title={t.passkeyAdd} onClick={async () => { const r = await passkeyRegister(); if (r.ok) { speak(t.passkeyAdded, LANGS[lang].recog); setCanPasskey(false); } else if (!r.cancelled) speak(t.passkeyFail, LANGS[lang].recog); }}>
+                  <span aria-hidden="true">☝</span><span>{t.passkeyAdd}</span>
+                </button>
+              ) : null}
               <button type="button" className="logout-btn" onClick={async () => { speak(LOGIN_MSG.loggedOut[lang], LANGS[lang].recog); await logout(); }} title={t.logout} aria-label={t.logout}>
                 <LogoutIcon size={18} /><span>{t.logout}</span>
               </button>

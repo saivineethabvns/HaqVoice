@@ -12,6 +12,7 @@ import { speak, stopSpeaking, listenOnce, loadVoiceConfig, voiceSupported } from
 import { parseYesNo } from "../../lib/parser";
 import { spokenPhone, spokenPin, spokenDigits, phoneFromDigits, readDigits, VOICE_LOGIN } from "../../lib/voicelogin";
 import { MicIcon } from "../icons";
+import { passkeysSupported, passkeyLogin } from "../passkey";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -24,9 +25,13 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [voice, setVoice] = useState(null); // { step: "phone" | "password", prompt, heard } while the voice login runs
   const [voiceOk, setVoiceOk] = useState(true);
+  const [canPasskey, setCanPasskey] = useState(false);
   const stopRef = useRef(false);
+  const phoneRef = useRef(""); // what is in the phone box right now, so typing during voice login is picked up
 
   useEffect(() => { if (authReady && role) router.replace(role === "contractor" ? "/contractor" : "/"); }, [authReady, role, router]);
+
+  useEffect(() => { passkeysSupported().then(setCanPasskey); }, []);
 
   useEffect(() => { loadVoiceConfig().then(() => setVoiceOk(voiceSupported())); return () => { stopRef.current = true; stopSpeaking(); }; }, []);
 
@@ -58,16 +63,23 @@ export default function LoginPage() {
     stopRef.current = false;
     setError("");
     const ask = async (step, msg) => { setVoice({ step, prompt: msg[lang], heard: "" }); await speak(msg[lang], recog); };
-    const heard = (step) => listenOnce(recog, (txt) => setVoice((v) => (v ? { ...v, heard: step === "phone" ? txt : "" } : v))).catch((e) => ({ text: "", alternatives: [], error: e?.message || "error" }));
+    const heard = (step) => listenOnce(recog, (txt) => {
+      setVoice((v) => (v ? { ...v, heard: step === "phone" ? txt : "" } : v));
+      if (step === "phone") { const d = spokenDigits(txt); if (d) { phoneRef.current = d; setPhone(d); } } // the box fills as you speak
+    }).catch((e) => ({ text: "", alternatives: [], error: e?.message || "error" }));
     const hear = (step) => heard(step).then((r) => r.text);
     const end = async (msg) => { setVoice(null); if (msg) { setError(msg[lang]); await speak(msg[lang], recog); } };
 
     let num = null;
     let partial = ""; // digits heard so far, in case the number was said in two parts with a pause between
     for (let tries = 0; tries < 4 && !num && !stopRef.current; tries++) {
+      const typed = phoneFromDigits(phoneRef.current.replace(/\D/g, "")); // a number typed into the box skips the spoken step
+      if (typed && tries === 0) { num = typed; break; }
       await ask("phone", tries === 0 ? VOICE_LOGIN.askPhone : partial ? VOICE_LOGIN.moreDigits(partial.length) : VOICE_LOGIN.badPhone);
       const r = await heard("phone");
       if (stopRef.current) break;
+      const typedNow = phoneFromDigits(phoneRef.current.replace(/\D/g, ""));
+      if (typedNow && !spokenPhone(r.text)) { num = typedNow; break; } // typed while it was listening
       // The microphone itself failed (blocked, no device, language unsupported): say so instead of "number not understood".
       if (r.error) { setVoice(null); const m = /not-allowed|service-not-allowed|permission|denied/i.test(r.error) ? VOICE_LOGIN.micBlocked : VOICE_LOGIN.micError; await end(m); return; }
       if (!r.text.trim()) { partial = ""; await ask("phone", VOICE_LOGIN.silent); continue; } // heard nothing at all: just ask again
@@ -78,7 +90,7 @@ export default function LoginPage() {
       if (!p) { const d = spokenDigits(r.text); partial = d.length && d.length < 10 ? partial + d : ""; if (partial.length >= 10) partial = ""; continue; }
       partial = "";
       await ask("phone", VOICE_LOGIN.confirmPhone(readDigits(p)));
-      if (parseYesNo(await hear("phone")) === "yes") num = p;
+      if (parseYesNo(await hear("phone")) === "yes") num = p; else { phoneRef.current = ""; setPhone(""); } // a rejected number is cleared
     }
     if (stopRef.current) return;
     if (!num) return end(VOICE_LOGIN.tooMany);
@@ -99,6 +111,20 @@ export default function LoginPage() {
   }
   function cancelVoice() { stopRef.current = true; stopSpeaking(); setVoice(null); }
 
+  async function touchLogin() {
+    setError("");
+    setBusy(true);
+    const r = await passkeyLogin();
+    if (r.ok) {
+      if (r.role === "worker") setLang(r.user.language);
+      speak(LOGIN_MSG.welcome(r.user.name.split(" ")[0])[r.role === "worker" ? r.user.language : lang], LANGS[lang].recog);
+      window.location.replace(r.role === "contractor" ? "/contractor" : "/");
+      return;
+    }
+    setBusy(false);
+    if (!r.cancelled) fail(t.passkeyFail);
+  }
+
   function fail(msg) {
     setError(msg);
     speak(msg, LANGS[lang].recog);
@@ -116,6 +142,12 @@ export default function LoginPage() {
           <SpeakButton msg={LOGIN_MSG.login} size={22} className="big" />
         </div>
 
+        {canPasskey ? (
+          <button type="button" className="passkey-login" onClick={touchLogin} disabled={busy}>
+            <span className="pk-icon" aria-hidden="true">☝</span>
+            <span><b>{t.passkeyBtn}</b><small>{t.passkeySub}</small></span>
+          </button>
+        ) : null}
         {voiceOk ? (
           <button type="button" className="voice-login" onClick={voiceLogin} disabled={!!voice || busy}>
             <MicIcon size={22} /><span>{t.voiceLogin}</span>
@@ -135,7 +167,7 @@ export default function LoginPage() {
         <label className="field">
           {t.mobile}
           <div className="phone-row"><span>+91</span>
-            <input type="tel" inputMode="numeric" autoComplete="username" maxLength={14} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98765 43210" />
+            <input type="tel" inputMode="numeric" autoComplete="username" maxLength={14} value={phone} onChange={(e) => { phoneRef.current = e.target.value; setPhone(e.target.value); }} placeholder="98765 43210" />
           </div>
         </label>
         <label className="field">
