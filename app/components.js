@@ -3,6 +3,7 @@
 import { useLang } from "./lang";
 import { SpeakButton } from "./assist";
 import { entryMessage } from "../lib/nav";
+import { mapUrl, coordText } from "../lib/maps";
 import { LANGS } from "../lib/messages";
 import { HammerIcon, RupeeIcon, CheckIcon, ClockIcon, AlertIcon } from "./icons";
 
@@ -30,8 +31,8 @@ export function EntryRow({ entry, children, showWorker = false, highlight = fals
           {entry.transcript ? <div className="quote">“{entry.transcript}” <em>({entry.source})</em></div> : null}
           {entry.locLat != null ? (
             <div className="muted">
-              <a href={`https://www.openstreetmap.org/?mlat=${entry.locLat}&mlon=${entry.locLng}#map=17/${entry.locLat}/${entry.locLng}`} target="_blank" rel="noopener noreferrer">📍 {t.locTagged}</a>
-              {entry.locAccuracy != null ? ` (±${entry.locAccuracy} m)` : ""}
+              <a className="map-link" href={mapUrl(entry.locLat, entry.locLng)} target="_blank" rel="noopener noreferrer" title={coordText(entry.locLat, entry.locLng)}>📍 {t.viewMap}</a>
+              <span className="small"> · {coordText(entry.locLat, entry.locLng)}{entry.locAccuracy != null ? ` (±${entry.locAccuracy} m)` : ""}</span>
             </div>
           ) : null}
           {entry.status === "disputed" && entry.disputeReason ? <div className="reason">{t.contractorSays}: {entry.disputeReason}</div> : null}

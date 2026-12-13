@@ -573,3 +573,5 @@ a.big { display: flex; align-items: center; justify-content: center; font-weight
 .voicenav.on { background: #d6391f; animation: vnpulse 1s infinite; }
 @keyframes vnpulse { 50% { box-shadow: 0 0 0 14px rgba(214,57,31,.18); } }
 @media (max-width: 860px) { .voicenav { bottom: 90px; } }
+
+.map-link { font-weight: 600; text-decoration: underline; }

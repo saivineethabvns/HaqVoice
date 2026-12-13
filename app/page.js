@@ -295,7 +295,7 @@ export default function WorkerPage() {
     setJustSaved(true);
     setSavedInfo({ contractorName: p.contractorName });
     setNewId(res.data.id);
-    setToast(t.savedTitle);
+    setToast(`${t.savedTitle} · ${location ? "📍 " + t.locSaved : t.locNone}`);
     setTimeout(() => setToast(""), 3500);
     setTimeout(() => setNewId(null), 4000);
     await say(MSG.saved);

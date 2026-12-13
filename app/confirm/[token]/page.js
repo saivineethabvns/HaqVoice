@@ -1,5 +1,6 @@
 "use client";
 
+import { mapUrl, coordText } from "../../../lib/maps";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useLang } from "../../lang";
@@ -60,7 +61,7 @@ export default function ConfirmPage() {
             <div className="confirm-line">
               {e.kind === "work" ? t.cpWork(e.days, e.hours, e.rate) : e.isAdvance ? t.cpAdvance : t.cpPayment}
             </div>
-            {e.locLat != null ? <div className="muted"><a href={`https://www.openstreetmap.org/?mlat=${e.locLat}&mlon=${e.locLng}#map=17/${e.locLat}/${e.locLng}`} target="_blank" rel="noopener noreferrer">📍 {t.locTagged}</a></div> : null}
+            {e.locLat != null ? <div className="muted"><a className="map-link" href={mapUrl(e.locLat, e.locLng)} target="_blank" rel="noopener noreferrer">📍 {t.viewMap}</a> <span className="small">· {coordText(e.locLat, e.locLng)}</span></div> : null}
             <div className="confirm-amount">{t.cpAmount}: {inr(e.amount)}</div>
           </div>
         ) : null}
