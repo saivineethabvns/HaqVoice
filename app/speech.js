@@ -18,8 +18,7 @@ function speakServer(text, lang) {
   return new Promise((resolve) => {
     const l = lang.split("-")[0];
     if (!serverTts || (l !== "te" && l !== "hi")) return resolve(false);
-    fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: l }) })
-      .then((r) => { if (!r.ok) { if (r.status === 503) serverTts = false; throw new Error("tts"); } return r.blob(); })
+    fetchTts(text, l)
       .then((blob) => {
         const url = URL.createObjectURL(blob);
         endAudio?.();
@@ -36,6 +35,24 @@ function speakServer(text, lang) {
       })
       .catch(() => resolve(false));
   });
+}
+
+// Spoken prompts are fetched once and kept, so repeated or pre-loaded prompts play instantly.
+const ttsCache = new Map();
+function fetchTts(text, l) {
+  const key = `${l}|${text}`;
+  if (!ttsCache.has(key)) {
+    ttsCache.set(key, fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: l }) })
+      .then((r) => { if (!r.ok) { if (r.status === 503) serverTts = false; throw new Error("tts"); } return r.blob(); })
+      .catch((e) => { ttsCache.delete(key); throw e; }));
+  }
+  return ttsCache.get(key);
+}
+/** Download these prompts in the background so they start without a wait. */
+export function prefetchSpeech(texts, lang) {
+  const l = lang.split("-")[0];
+  if (typeof window === "undefined" || !serverTts || (l !== "te" && l !== "hi")) return;
+  texts.forEach((t) => fetchTts(t, l).catch(() => {}));
 }
 
 export async function speak(text, lang) {
@@ -79,7 +96,7 @@ function getRecognition() {
  * Listen once. Resolves { text, confidence, alternatives }. `onInterim` receives the live transcript.
  * confidence is 0 when the browser did not report one (never treat 0 as "unsure").
  */
-function listenBrowser(lang, onInterim) {
+function listenBrowser(lang, onInterim, stopWhen) {
   return new Promise((resolve, reject) => {
     const SR = getRecognition();
     if (!SR) return reject(new Error("unsupported"));
@@ -93,6 +110,8 @@ function listenBrowser(lang, onInterim) {
     rec.onresult = (e) => {
       text = Array.from(e.results).map((r) => r[0].transcript).join(" ");
       onInterim?.(text);
+      // Enough has been heard (a full number, a yes/no): answer now instead of waiting for the pause.
+      if (stopWhen?.(text)) { resolve({ text, confidence: 0, alternatives: [text] }); try { rec.abort(); } catch {} return; }
       const last = e.results[e.results.length - 1];
       if (last.isFinal && e.results.length === 1) {
         confidence = last[0].confidence || 0;
@@ -127,7 +146,7 @@ export const voiceSupported = () => wisprActive() || !!getRecognition();
 export const voiceEngine = () => (wisprActive() ? "wispr" : getRecognition() ? "browser" : "none");
 
 /** Record one utterance: stops after a pause, or after maxMs. Resolves base64 16 kHz WAV, or "" when nothing was said. */
-async function recordUtterance({ maxMs = 12000, silenceMs = 1300, noSpeechMs = 6000, onLevel } = {}) {
+async function recordUtterance({ maxMs = 12000, silenceMs = 800, noSpeechMs = 5000, onLevel } = {}) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream);
@@ -177,12 +196,12 @@ async function listenWispr(lang, onInterim) {
 }
 
 /** Listen once. Same result shape either way: { text, confidence, alternatives }. */
-export function listenOnce(lang, onInterim) {
+export function listenOnce(lang, onInterim, stopWhen) {
   if (wisprActive()) {
     return listenWispr(lang, onInterim).catch((e) => {
       if (e.message === "wispr-failed" && getRecognition()) return listenBrowser(lang, onInterim); // this try fell back to the browser
       throw e;
     });
   }
-  return listenBrowser(lang, onInterim);
+  return listenBrowser(lang, onInterim, stopWhen);
 }

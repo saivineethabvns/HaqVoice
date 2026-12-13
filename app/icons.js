@@ -29,3 +29,5 @@ export const LogoutIcon = I(<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M1
 export const BackspaceIcon = I(<path d="M21 5H9l-6 7 6 7h12V5zM13 9l4 6M17 9l-4 6" />);
 
 export const ChartIcon = I(<><path d="M3 3v18h18" /><path d="m7 15 4-5 3 3 5-7" /></>);
+export const FingerprintIcon = I(<path d="M12 11v3a5 5 0 0 1-1 3M8 14a4 4 0 0 0 .5 2.5M16 10a4 4 0 0 0-8 0M5 10a7 7 0 0 1 14 0v1M19 14c0 3-1 5-2 6M12 14c0 3-1 5-2 6.5M5 14c0 2 .3 3.5 1 5" />);
+export const PhoneIcon = I(<><rect x="7" y="2" width="10" height="20" rx="2" /><path d="M11 18h2" /></>);
