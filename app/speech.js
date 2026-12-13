@@ -14,27 +14,52 @@ let serverTts = true;
 let audioEl = null;
 let endAudio = null; // resolves the speak() that is playing, so stopSpeaking() never leaves a caller waiting
 
-function speakServer(text, lang) {
+// Long answers are cut into sentences: they are all fetched at once and played in order,
+// so speech starts after the first short sentence instead of after the whole answer is synthesised.
+function sentences(text) {
+  const parts = text.match(/[^.!?।\n]+[.!?।]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [text];
+  const out = [];
+  for (const p of parts) {
+    if (out.length && out[out.length - 1].length < 25) out[out.length - 1] += " " + p; // keep tiny fragments together
+    else out.push(p);
+  }
+  return out.slice(0, 6);
+}
+
+function playBlob(blob, text) {
   return new Promise((resolve) => {
-    const l = lang.split("-")[0];
-    if (!serverTts || (l !== "te" && l !== "hi")) return resolve(false);
-    fetchTts(text, l)
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        endAudio?.();
-        audioEl?.pause();
-        const a = new Audio(url);
-        audioEl = a;
-        const finish = (ok) => { clearTimeout(safety); URL.revokeObjectURL(url); if (endAudio === stop) endAudio = null; resolve(ok); };
-        const stop = () => finish(true);
-        endAudio = stop;
-        const safety = setTimeout(() => finish(true), 4000 + text.length * 200);
-        a.onended = () => finish(true);
-        a.onerror = () => finish(false);
-        a.play().catch(() => finish(false));
-      })
-      .catch(() => resolve(false));
+    const url = URL.createObjectURL(blob);
+    endAudio?.();
+    audioEl?.pause();
+    const a = new Audio(url);
+    audioEl = a;
+    const finish = (ok) => { clearTimeout(safety); URL.revokeObjectURL(url); if (endAudio === stop) endAudio = null; resolve(ok); };
+    const stop = () => finish("stopped");
+    endAudio = stop;
+    const safety = setTimeout(() => finish(true), 4000 + text.length * 200);
+    a.onended = () => finish(true);
+    a.onerror = () => finish(false);
+    a.play().catch(() => finish(false));
   });
+}
+
+let speakGen = 0; // a newer speak() or stopSpeaking() cancels the chunks still waiting
+async function speakServer(text, lang) {
+  const gen = ++speakGen;
+  const l = lang.split("-")[0];
+  if (!serverTts || (l !== "te" && l !== "hi")) return false;
+  const chunks = sentences(text);
+  const blobs = chunks.map((c) => fetchTts(c, l)); // all requests start now, in parallel
+  blobs.forEach((p) => p.catch(() => {}));
+  for (let i = 0; i < chunks.length; i++) {
+    let blob;
+    try { blob = await blobs[i]; } catch { return i > 0; }
+    if (gen !== speakGen) return true;
+    const r = await playBlob(blob, chunks[i]);
+    if (r === "stopped") return true; // stopSpeaking(): do not play the rest
+    if (!r) return i > 0;
+  }
+  return true;
 }
 
 // Spoken prompts are fetched once and kept, so repeated or pre-loaded prompts play instantly.
@@ -80,6 +105,7 @@ function speakBrowser(text, lang) {
 
 export function stopSpeaking() {
   if (typeof window === "undefined") return;
+  speakGen++;
   audioEl?.pause();
   endAudio?.();
   if (window.speechSynthesis) window.speechSynthesis.cancel();
