@@ -8,7 +8,8 @@ import { LOGIN_MSG } from "../../lib/nav";
 import { useLang } from "../lang";
 import { useWorker } from "../worker";
 import { SpeakButton } from "../assist";
-import { speak } from "../speech";
+import { speak, listenOnce, voiceSupported } from "../speech";
+import { spokenPin } from "../../lib/voicelogin";
 import { WorkerIcon, BriefcaseIcon, MicIcon } from "../icons";
 
 export default function SignupPage() {
@@ -20,6 +21,7 @@ export default function SignupPage() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [site, setSite] = useState("");
+  const [pin, setPin] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,21 +33,32 @@ export default function SignupPage() {
     speak(msg, LANGS[lang].recog);
   }
 
+  // Say the 4-digit PIN instead of typing it.
+  async function sayPin() {
+    const recog = LANGS[lang].recog;
+    await speak(t.pinAsk, recog);
+    const r = await listenOnce(recog, () => {}).catch(() => null);
+    const p = spokenPin(r?.text ?? "");
+    if (p) { setPin(p); speak(t.pinSet, recog); } else fail(t.errPin);
+  }
+
   async function submit(e) {
     e.preventDefault();
     setError("");
     if (name.trim().length < 2) return fail(t.errName);
     if (phone.replace(/\D/g, "").length < 10) return fail(t.errPhone);
-    if (password.length < 8) return fail(t.errPw);
+    if (pin && !/^\d{4}$/.test(pin)) return fail(t.errPin);
+    if (!pin && password.length < 8) return fail(t.errPw);
+    if (pin && password && password.length < 8) return fail(t.errPw);
     setBusy(true);
-    const r = await register({ role, name, phone, password, language: lang, site });
+    const r = await register({ role, name, phone, password, pin, language: lang, site });
     if (r.ok) {
       speak(LOGIN_MSG.welcome(name.trim().split(" ")[0])[lang], LANGS[lang].recog);
       return;
     }
     setBusy(false);
     const f = r.fields ?? [];
-    fail(r.error === "taken" ? t.errTaken : r.error === "network" ? t.errNet : f.includes("phone") ? t.errPhone : f.includes("password") ? t.errPw : f.includes("name") ? t.errName : t.errNet);
+    fail(r.error === "taken" ? t.errTaken : r.error === "network" ? t.errNet : f.includes("phone") ? t.errPhone : f.includes("pin") ? t.errPin : f.includes("password") ? t.errPw : f.includes("name") ? t.errName : t.errNet);
   }
 
   return (
@@ -84,8 +97,16 @@ export default function SignupPage() {
             <button key={code} type="button" className={code === lang ? "lang-opt on" : "lang-opt"} onClick={() => setLang(code)} aria-pressed={code === lang}>{l.label}</button>
           ))}
         </div>
+        <div className="field">
+          {t.pinLabel}
+          <div className="pw-row">
+            <input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} placeholder="••••" />
+            {voiceSupported() ? <button type="button" className="pw-toggle" onClick={sayPin}>{t.pinSay}</button> : null}
+          </div>
+          <small className="muted">{t.pinHint}</small>
+        </div>
         <label className="field">
-          {t.password}
+          {t.password}{pin ? ` (${t.optional})` : ""}
           <div className="pw-row">
             <input type={show ? "text" : "password"} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <button type="button" className="pw-toggle" onClick={() => setShow((v) => !v)}>{show ? t.hidePw : t.showPw}</button>

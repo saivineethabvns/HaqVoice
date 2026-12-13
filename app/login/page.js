@@ -10,7 +10,7 @@ import { useWorker } from "../worker";
 import { SpeakButton } from "../assist";
 import { speak, stopSpeaking, listenOnce, loadVoiceConfig, voiceSupported } from "../speech";
 import { parseYesNo } from "../../lib/parser";
-import { spokenPhone, spokenPassword, readDigits, VOICE_LOGIN } from "../../lib/voicelogin";
+import { spokenPhone, spokenPin, readDigits, VOICE_LOGIN } from "../../lib/voicelogin";
 import { MicIcon } from "../icons";
 
 export default function LoginPage() {
@@ -73,10 +73,11 @@ export default function LoginPage() {
     if (!num) return end(VOICE_LOGIN.tooMany);
     setPhone(num);
 
+    // A 4-digit PIN, said aloud (never read back), so nobody has to type or spell a password.
     let pw = "";
-    for (let tries = 0; tries < 2 && !pw && !stopRef.current; tries++) {
-      await ask("password", tries ? VOICE_LOGIN.noPassword : VOICE_LOGIN.askPassword);
-      pw = spokenPassword(await hear("password"));
+    for (let tries = 0; tries < 3 && !pw && !stopRef.current; tries++) {
+      await ask("password", tries ? VOICE_LOGIN.noPin : VOICE_LOGIN.askPin);
+      pw = spokenPin(await hear("password")) ?? "";
     }
     if (stopRef.current) return;
     if (!pw) return end(VOICE_LOGIN.tooMany);
@@ -127,7 +128,7 @@ export default function LoginPage() {
           </div>
         </label>
         <label className="field">
-          {t.password}
+          {t.passwordOrPin}
           <div className="pw-row">
             <input type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <button type="button" className="pw-toggle" onClick={() => setShow((v) => !v)}>{show ? t.hidePw : t.showPw}</button>
@@ -140,6 +141,7 @@ export default function LoginPage() {
 
         <details className="demo-note">
           <summary>{t.demoPins}</summary>
+          <p className="muted">PIN 1234</p>
           <p>Ramesh (हिन्दी) <b>9000000001</b><br />Lakshmi (తెలుగు) <b>9000000002</b><br />Daniel (English) <b>9000000003</b><br />Contractor Raju <b>9100000001</b> · Suresh <b>9100000002</b></p>
         </details>
       </form>

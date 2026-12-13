@@ -75,3 +75,27 @@ test("voice login: spoken password", () => {
   assert.equal(spokenPassword("haq voice one"), "haqvoice1");
   assert.equal(spokenPassword("Haqvoice 1"), "haqvoice1");
 });
+
+import { isPin, verifyCredential } from "../lib/auth.js";
+import { spokenPin } from "../lib/voicelogin.js";
+
+test("a 4-digit PIN logs in without a password; a password still works", () => {
+  const user = { password_hash: hashPassword("longenough"), pin_hash: hashPassword("4821") };
+  assert.ok(verifyCredential("4821", user));
+  assert.ok(verifyCredential("longenough", user));
+  assert.ok(!verifyCredential("1234", user));
+  assert.ok(!verifyCredential("4821", { password_hash: hashPassword("4821"), pin_hash: null })); // a PIN never matches the password hash
+  assert.ok(isPin("0042") && !isPin("123") && !isPin("12345") && !isPin("12a4"));
+});
+
+test("registration: a PIN alone is enough, a bad PIN is rejected", () => {
+  assert.deepEqual(validateRegistration({ role: "worker", name: "Sita Devi", phone: "9876543210", pin: "4821" }).errors, []);
+  assert.ok(validateRegistration({ role: "worker", name: "Sita Devi", phone: "9876543210", pin: "48" }).errors.includes("pin"));
+  assert.ok(validateRegistration({ role: "worker", name: "Sita Devi", phone: "9876543210" }).errors.includes("password"));
+});
+
+test("a spoken PIN becomes four digits", () => {
+  assert.equal(spokenPin("one two three four"), "1234");
+  assert.equal(spokenPin("चार आठ दो एक"), "4821");
+  assert.equal(spokenPin("one two three"), null);
+});
