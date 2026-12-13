@@ -57,7 +57,9 @@ export async function POST(req) {
   // A question (not a wage sentence): answer the common ones straight from the worker's own analysis, with no AI.
   const question = !body.draft && isQuestion(text);
   // With an AI key set, any question goes to the assistant first; it reads the worker's own data with tools.
+  let triedAi = false;
   if (question && llmEnabled()) {
+    triedAi = true;
     let aiError = null;
     const ans = await askLedger({ db, workerId: worker.id, question: text, lang, history }, { onError: (e) => { aiError = e; } });
     if (ans) return NextResponse.json({ state: "answer", parsed: { intent: "question" }, reply: { hi: "", te: "", en: "", [lang]: ans.text }, source: "llm", tools: ans.tools });
@@ -86,7 +88,9 @@ export async function POST(req) {
 
   // Still not a record or a balance check? It may be a free-form question about the worker's own records.
   // The assistant uses read-only tools and its answer is checked against the data (see lib/assistant.js).
-  if (out.state === "unknown" && !body.draft) {
+  // A "balance" guess is also tried with the assistant first when the text reads like a question (e.g. "how many days did I work
+  // this month?" must not get the generic balance reply).
+  if ((out.state === "unknown" || (out.state === "balance" && text.includes("?") && !triedAi)) && !body.draft && llmEnabled()) {
     let aiError = null;
     const ans = await askLedger({ db, workerId: worker.id, question: text, lang, history }, { onError: (e) => { aiError = e; } });
     if (ans) {
