@@ -9,7 +9,43 @@ export function missingVoice(lang) {
   return !voices.some((v) => v.lang.toLowerCase().startsWith(prefix));
 }
 
-export function speak(text, lang) {
+// Telugu and Hindi use a natural server voice (Sarvam Bulbul) when it is configured; any failure falls back to the browser voice.
+let serverTts = true;
+let audioEl = null;
+let endAudio = null; // resolves the speak() that is playing, so stopSpeaking() never leaves a caller waiting
+
+function speakServer(text, lang) {
+  return new Promise((resolve) => {
+    const l = lang.split("-")[0];
+    if (!serverTts || (l !== "te" && l !== "hi")) return resolve(false);
+    fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: l }) })
+      .then((r) => { if (!r.ok) { if (r.status === 503) serverTts = false; throw new Error("tts"); } return r.blob(); })
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        endAudio?.();
+        audioEl?.pause();
+        const a = new Audio(url);
+        audioEl = a;
+        const finish = (ok) => { clearTimeout(safety); URL.revokeObjectURL(url); if (endAudio === stop) endAudio = null; resolve(ok); };
+        const stop = () => finish(true);
+        endAudio = stop;
+        const safety = setTimeout(() => finish(true), 4000 + text.length * 200);
+        a.onended = () => finish(true);
+        a.onerror = () => finish(false);
+        a.play().catch(() => finish(false));
+      })
+      .catch(() => resolve(false));
+  });
+}
+
+export async function speak(text, lang) {
+  if (typeof window === "undefined") return;
+  window.speechSynthesis?.cancel();
+  if (await speakServer(text, lang)) return;
+  await speakBrowser(text, lang);
+}
+
+function speakBrowser(text, lang) {
   return new Promise((resolve) => {
     if (typeof window === "undefined" || !window.speechSynthesis || missingVoice(lang)) return resolve();
     window.speechSynthesis.cancel();
@@ -26,7 +62,10 @@ export function speak(text, lang) {
 }
 
 export function stopSpeaking() {
-  if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
+  if (typeof window === "undefined") return;
+  audioEl?.pause();
+  endAudio?.();
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
 }
 
 // ---------- speech recognition ----------
