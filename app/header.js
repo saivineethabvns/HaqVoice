@@ -10,6 +10,7 @@ import { useAssist } from "./assist";
 import { MSG } from "../lib/messages";
 import { LOGIN_MSG } from "../lib/nav";
 import { passkeysSupported, passkeyRegister } from "./passkey";
+import { useTapToHear } from "./voicenav";
 import { speak, loadVoiceConfig, voiceEngine } from "./speech";
 import { LogoutIcon, SpeakerIcon, MicIcon, HomeIcon, ListIcon, WalletIcon, ChartIcon, HelpIcon, BriefcaseIcon } from "./icons";
 
@@ -31,6 +32,7 @@ export function Header() {
   const { lang, setLang, t } = useLang();
   const { user, role, logout } = useWorker();
   const nav = useNav();
+  const tapHear = useTapToHear();
   const [canPasskey, setCanPasskey] = useState(false);
   useEffect(() => {
     if (!user) return;
@@ -51,7 +53,7 @@ export function Header() {
         </Link>
         <nav className="tabs" aria-label="Main" hidden={!showNav}>
           {nav.map(({ href, label, Icon }) => (
-            <Link key={href} href={href} className={(href === "/" ? path === "/" : path.startsWith(href)) ? "tab active" : "tab"}>
+            <Link key={href} href={href} onClick={(e) => tapHear(e, href, label)} className={(href === "/" ? path === "/" : path.startsWith(href)) ? "tab active" : "tab"}>
               <Icon size={18} /><span>{label}</span>
             </Link>
           ))}
@@ -100,6 +102,7 @@ export function Header() {
 export function BottomNav() {
   const path = usePathname();
   const nav = useNav();
+  const tapHear = useTapToHear();
   const { role } = useWorker();
   if (path.startsWith("/confirm") || path.startsWith("/login") || path.startsWith("/signup") || !role) return null;
   return (
@@ -107,7 +110,7 @@ export function BottomNav() {
       {nav.map(({ href, label, Icon }) => {
         const active = href === "/" ? path === "/" : path.startsWith(href);
         return (
-          <Link key={href} href={href} className={active ? "bn active" : "bn"} aria-current={active ? "page" : undefined}>
+          <Link key={href} href={href} onClick={(e) => tapHear(e, href, label)} className={active ? "bn active" : "bn"} aria-current={active ? "page" : undefined}>
             <Icon size={22} /><span>{label}</span>
           </Link>
         );

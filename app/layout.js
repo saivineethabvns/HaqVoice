@@ -3,6 +3,7 @@ import { LangProvider } from "./lang";
 import { WorkerProvider } from "./worker";
 import { AssistProvider } from "./assist";
 import { Header, Footer, BottomNav } from "./header";
+import { VoiceNav } from "./voicenav";
 
 export const metadata = {
   title: "HaqVoice — voice wage record",
@@ -30,6 +31,7 @@ export default function RootLayout({ children }) {
               <main>{children}</main>
               <Footer />
               <BottomNav />
+              <VoiceNav />
             </AssistProvider>
           </WorkerProvider>
         </LangProvider>

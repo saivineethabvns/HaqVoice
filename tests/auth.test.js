@@ -109,3 +109,14 @@ test("spoken phone numbers: separators, transliterated digit words, English homo
   assert.equal(spokenPhone("nine eight seven six five four three two one oh"), "9876543210");
   assert.equal(phoneFromDigits(spokenDigits("98765") + spokenDigits("43210")), "9876543210");
 });
+
+import { detectNav as _detectNav } from "../lib/nav.js";
+test("voice navigation: logout, bare wages, and a real wage sentence is not navigation", () => {
+  assert.equal(_detectNav("log out").type, "logout");
+  assert.equal(_detectNav("लॉग आउट").type, "logout");
+  assert.equal(_detectNav("లాగ్ అవుట్").type, "logout");
+  assert.equal(_detectNav("wages").href, "/wages");
+  assert.equal(_detectNav("मेरी मज़दूरी").href, "/wages");
+  assert.equal(_detectNav("Raju ne majdoori nahi di"), null);
+  assert.equal(_detectNav("records").href, "/records");
+});

@@ -35,7 +35,7 @@ export default function WorkerPage() {
 
   const router = useRouter();
   const { assist } = useAssist();
-  const { workerId, worker, entries, summary, setSummary, refresh, ready } = useWorker();
+  const { workerId, worker, entries, summary, setSummary, refresh, ready, logout } = useWorker();
   const [phase, setPhase] = useState("idle"); // idle | listening | thinking | confirming
   const [stage, setStageState] = useState("idle"); // idle | ask | confirm | share
   const [heard, setHeard] = useState("");
@@ -143,6 +143,7 @@ export default function WorkerPage() {
     setPhase("idle");
     const l = langRef.current.lang;
     if (nav.type === "stop") { stopSpeaking(); return; }
+    if (nav.type === "logout") { await say(NAV_MSG.logout); await logout(); return; }
     if (nav.type === "repeat") { await say(replyRef.current ?? NAV_MSG.nothingToRepeat); return; }
     if (nav.type === "lang") { setLang(nav.lang); setReply(NAV_MSG.lang); await speak(NAV_MSG.lang[nav.lang], LANGS[nav.lang].recog); return; }
     if (nav.type === "disputes") {

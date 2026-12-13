@@ -51,7 +51,7 @@ test("a grounded answer is returned", async () => {
   db.prepare("UPDATE entries SET status='confirmed' WHERE id=?").run(r.id);
   const out = await askLedger({ db, workerId, question: "kitna baaki hai?", lang: "hi" }, { env, fetchImpl: fakeModel("आपके ₹4700 बाकी हैं।") });
   assert.equal(out.text, "आपके ₹4700 बाकी हैं।");
-  assert.deepEqual(out.tools, ["get_balance"]);
+  assert.deepEqual(out.tools, ["prefetched", "get_balance"]);
 });
 
 test("an answer with a number the tools never returned is rejected", async () => {
