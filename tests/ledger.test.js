@@ -174,3 +174,19 @@ test("every action is logged with who did it", () => {
   respondViaToken(db, token, { status: "confirmed" });
   assert.deepEqual(listEvents(db, id).map((e) => `${e.actor}:${e.action}`), ["worker:created", "worker:link_created", "contractor:confirmed"]);
 });
+
+import { cleanLocation } from "../lib/ledger.js";
+test("location proof: stored with the entry, junk ignored, never required", () => {
+  assert.equal(cleanLocation({ lat: 91, lng: 0 }), null);
+  assert.equal(cleanLocation({ lat: "x", lng: 0 }), null);
+  assert.equal(cleanLocation(null), null);
+  assert.deepEqual(cleanLocation({ lat: 17.385044, lng: 78.486671, accuracy: 12.4 }), { lat: 17.38504, lng: 78.48667, accuracy: 12 });
+  const db = openMemoryDb();
+  const w = db.prepare("SELECT id FROM workers ORDER BY id").get().id, c = db.prepare("SELECT id FROM contractors ORDER BY id").get().id;
+  const base = { workerId: w, contractorId: c, kind: "payment", amount: 123, source: "voice" };
+  const a = addEntry(db, { ...base, date: "2030-01-01", location: { lat: 17.385, lng: 78.4867, accuracy: 20 } });
+  const b = addEntry(db, { ...base, date: "2030-01-02", location: { lat: 500, lng: 0 } });
+  const rows = listEntries(db, { workerId: w });
+  assert.equal(rows.find((r) => r.id === a.id).locLat, 17.385);
+  assert.equal(rows.find((r) => r.id === b.id).locLat, null);
+});

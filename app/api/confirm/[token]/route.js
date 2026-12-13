@@ -15,7 +15,7 @@ export async function GET(_req, { params }) {
     expiresAt: link.expiresAt,
     entry: {
       workerName: e.workerName, contractorName: e.contractorName, kind: e.kind, date: e.date, days: e.days,
-      hours: e.hours, rate: e.rate, amount: e.amount, isAdvance: e.isAdvance, status: e.status, disputeReason: e.disputeReason,
+      hours: e.hours, rate: e.rate, amount: e.amount, isAdvance: e.isAdvance, status: e.status, disputeReason: e.disputeReason, locLat: e.locLat, locLng: e.locLng, locAccuracy: e.locAccuracy,
     },
   });
 }

@@ -28,6 +28,12 @@ export function EntryRow({ entry, children, showWorker = false, highlight = fals
           <strong>{title}</strong>
           <div className="muted">{entry.date}{who ? ` · ${who}` : ""}</div>
           {entry.transcript ? <div className="quote">“{entry.transcript}” <em>({entry.source})</em></div> : null}
+          {entry.locLat != null ? (
+            <div className="muted">
+              <a href={`https://www.openstreetmap.org/?mlat=${entry.locLat}&mlon=${entry.locLng}#map=17/${entry.locLat}/${entry.locLng}`} target="_blank" rel="noopener noreferrer">📍 {t.locTagged}</a>
+              {entry.locAccuracy != null ? ` (±${entry.locAccuracy} m)` : ""}
+            </div>
+          ) : null}
           {entry.status === "disputed" && entry.disputeReason ? <div className="reason">{t.contractorSays}: {entry.disputeReason}</div> : null}
         </div>
         <div className="entry-side">

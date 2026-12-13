@@ -255,11 +255,24 @@ export default function WorkerPage() {
     }
   }
 
+  // Where the worker is right now, as proof. Optional: if permission is denied or there is no fix in 8 s, the entry is saved without it.
+  function getLocation() {
+    return new Promise((resolve) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+      );
+    });
+  }
+
   async function save() {
     const p = draftRef.current;
     const { text, source } = sourceRef.current;
+    const location = await getLocation();
     const res = await post("/api/entries", {
-      workerId, contractorId: p.contractorId, kind: p.intent, date: p.date, days: p.days, hours: p.hours,
+      location, workerId, contractorId: p.contractorId, kind: p.intent, date: p.date, days: p.days, hours: p.hours,
       rate: p.rate, amount: p.amount, isAdvance: p.isAdvance, transcript: text, source,
     });
     if (res.status === 409) {
