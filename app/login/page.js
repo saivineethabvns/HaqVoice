@@ -142,7 +142,7 @@ export default function LoginPage() {
         <details className="demo-note">
           <summary>{t.demoPins}</summary>
           <p className="muted">PIN 1234</p>
-          <p>Ramesh (हिन्दी) <b>9000000001</b><br />Lakshmi (తెలుగు) <b>9000000002</b><br />Daniel (English) <b>9000000003</b><br />Contractor Raju <b>9100000001</b> · Suresh <b>9100000002</b></p>
+          <p>Ramesh (हिन्दी) <b>9876543210</b><br />Lakshmi (తెలుగు) <b>9812345678</b><br />Daniel (English) <b>9786543210</b><br />Contractor Raju <b>9988776655</b> · Suresh <b>9955443322</b></p>
         </details>
       </form>
     </div>

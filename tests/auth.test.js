@@ -48,8 +48,8 @@ test("five wrong passwords lock that account for a minute", () => {
 
 test("seeded demo accounts can log in", () => {
   const db = openMemoryDb();
-  const w = db.prepare("SELECT password_hash FROM workers WHERE phone = '9000000001'").get();
-  const c = db.prepare("SELECT password_hash FROM contractors WHERE phone = '9100000001'").get();
+  const w = db.prepare("SELECT password_hash FROM workers WHERE phone = '9876543210'").get();
+  const c = db.prepare("SELECT password_hash FROM contractors WHERE phone = '9988776655'").get();
   assert.ok(verifyPassword(DEMO_PASSWORD, w.password_hash));
   assert.ok(verifyPassword(DEMO_PASSWORD, c.password_hash));
   assert.ok(!verifyPassword("nope", w.password_hash));
