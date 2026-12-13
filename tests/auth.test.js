@@ -119,4 +119,7 @@ test("voice navigation: logout, bare wages, and a real wage sentence is not navi
   assert.equal(_detectNav("मेरी मज़दूरी").href, "/wages");
   assert.equal(_detectNav("Raju ne majdoori nahi di"), null);
   assert.equal(_detectNav("records").href, "/records");
+  assert.equal(_detectNav("show confirmed records").href, "/records?filter=confirmed");
+  assert.equal(_detectNav("पक्के रिकॉर्ड दिखाओ").href, "/records?filter=confirmed");
+  assert.equal(_detectNav("pending records").href, "/records?filter=pending");
 });

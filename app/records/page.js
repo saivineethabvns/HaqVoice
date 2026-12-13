@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { EntryRow } from "../components";
 import { useLang } from "../lang";
 import { useWorker } from "../worker";
@@ -8,14 +9,17 @@ import { useWorker } from "../worker";
 const FILTERS = ["all", "pending", "confirmed", "disputed"];
 
 export default function RecordsPage() {
+  return <Suspense fallback={null}><Records /></Suspense>;
+}
+
+function Records() {
   const { t } = useLang();
   const { entries, ready, worker } = useWorker();
   const [filter, setFilter] = useState("all");
 
-  useEffect(() => {
-    const f = new URLSearchParams(window.location.search).get("filter");
-    if (FILTERS.includes(f)) setFilter(f);
-  }, []);
+  // "?filter=confirmed" (from a voice command) applies even when this page is already open.
+  const wanted = useSearchParams().get("filter");
+  useEffect(() => { if (FILTERS.includes(wanted)) setFilter(wanted); }, [wanted]);
 
   const count = (f) => (f === "all" ? entries.length : entries.filter((e) => e.status === f).length);
   const shown = filter === "all" ? entries : entries.filter((e) => e.status === filter);

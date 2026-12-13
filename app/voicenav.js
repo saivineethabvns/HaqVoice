@@ -63,7 +63,7 @@ export function VoiceNav() {
     if (nav.type === "lang") { setLang(nav.lang); return speak(NAV_MSG.lang[nav.lang], LANGS[nav.lang].recog); }
     if (nav.type === "logout") { await say(NAV_MSG.logout); return logout(); }
     if (role === "contractor") return say(NAV_MSG.hint);
-    if (nav.type === "route") { router.push(nav.href); return say(NAV_MSG[nav.key]); }
+    if (nav.type === "route") { router.push(nav.href); return say(NAV_MSG[nav.key] ?? NAV_MSG.records); }
     if (nav.type === "back") { router.push("/"); return say(NAV_MSG.home); }
     if (nav.type === "help") { router.push("/help"); return say(NAV_MSG.help); }
     if (nav.type === "disputes") { router.push("/records?filter=disputed"); return say(NAV_MSG.records); }
