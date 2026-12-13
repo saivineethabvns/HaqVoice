@@ -122,4 +122,7 @@ test("voice navigation: logout, bare wages, and a real wage sentence is not navi
   assert.equal(_detectNav("show confirmed records").href, "/records?filter=confirmed");
   assert.equal(_detectNav("पक्के रिकॉर्ड दिखाओ").href, "/records?filter=confirmed");
   assert.equal(_detectNav("pending records").href, "/records?filter=pending");
+  assert.equal(_detectNav("how many are pending"), null);
+  assert.equal(_detectNav("कितने रिकॉर्ड पक्के हैं"), null);
+  assert.equal(_detectNav("ఎన్ని పెండింగ్ ఉన్నాయి"), null);
 });

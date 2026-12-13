@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { parseYesNo } from "@/lib/parser";
 import { understand, answerConfirm, stateFor } from "@/lib/dialog";
 import { interpretWithLlm } from "@/lib/llm";
+import { navigateWithLlm } from "@/lib/navllm";
 import { askLedger } from "@/lib/assistant";
 import { llmEnabled } from "@/lib/llm";
 import { buildInsights } from "@/lib/insights";
@@ -82,7 +83,9 @@ export async function POST(req) {
   // Optional AI fallback: only for a NEW sentence the rules could not understand, and only if a key is configured.
   // It extracts facts; the same checks, the read-back and the worker's "yes" still apply before anything is saved.
   if (out.state === "unknown" && !body.draft) {
-    const llm = await interpretWithLlm({ text, contractors, hint, today });
+    // At the same time, ask whether this is a command to move around the app ("take me to what was approved").
+    const [llm, nav] = await Promise.all([interpretWithLlm({ text, contractors, hint, today }), llmEnabled() ? navigateWithLlm(text) : null]);
+    if (nav) return NextResponse.json({ state: "nav", nav, parsed: { intent: "navigate" }, source: "llm" });
     if (llm) out = { ...stateFor(llm, today), source: "llm" };
   }
 

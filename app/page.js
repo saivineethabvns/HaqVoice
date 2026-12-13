@@ -222,6 +222,7 @@ export default function WorkerPage() {
       });
 
       setViaAi(data.source === "llm");
+      if (data.state === "nav") { resetConversation(); setPhase("idle"); await runNav(data.nav); return; } // a spoken command, understood by the AI
       if (data.state === "answer") { // free-form question answered by the AI assistant
         resetConversation();
         setPhase("idle");

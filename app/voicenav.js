@@ -57,8 +57,20 @@ export function VoiceNav() {
     setOn(false);
     const say = (m) => speak(m[lang], LANGS[lang].recog);
     if (!text.trim()) return;
-    const nav = detectNav(text);
-    if (!nav) return say(NAV_MSG.hint);
+    let nav = detectNav(text);
+    if (!nav) { // not a phrase we know: let the AI work out what was meant
+      nav = await fetch("/api/navigate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
+        .then((r) => (r.ok ? r.json() : null)).then((d) => d?.nav ?? null).catch(() => null);
+    }
+    if (!nav) { // not a command: if it is a question about their records, answer it
+      const ans = role === "worker"
+        ? await fetch("/api/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang, today: new Date().toLocaleDateString("en-CA") }) })
+            .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        : null;
+      if (ans?.state === "answer" && ans.reply?.[lang]) return speak(ans.reply[lang], LANGS[lang].recog);
+      if (ans?.state === "balance" && ans.reply?.[lang]) return speak(ans.reply[lang], LANGS[lang].recog);
+      return say(NAV_MSG.hint);
+    }
     if (nav.type === "stop") return stopSpeaking();
     if (nav.type === "lang") { setLang(nav.lang); return speak(NAV_MSG.lang[nav.lang], LANGS[nav.lang].recog); }
     if (nav.type === "logout") { await say(NAV_MSG.logout); return logout(); }
