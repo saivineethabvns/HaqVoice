@@ -259,10 +259,14 @@ export default function WorkerPage() {
   function getLocation() {
     return new Promise((resolve) => {
       if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
+      // The browser's own timeout does not count the time the permission prompt is open, so use our own hard limit:
+      // an unanswered prompt must never stop the record from being saved.
+      const timer = setTimeout(() => resolve(null), 6000);
+      const done = (v) => { clearTimeout(timer); resolve(v); };
       navigator.geolocation.getCurrentPosition(
-        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
-        () => resolve(null),
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+        (p) => done({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+        () => done(null),
+        { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
       );
     });
   }
