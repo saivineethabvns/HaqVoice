@@ -99,3 +99,13 @@ test("a spoken PIN becomes four digits", () => {
   assert.equal(spokenPin("चार आठ दो एक"), "4821");
   assert.equal(spokenPin("one two three"), null);
 });
+
+import { phoneFromDigits } from "../lib/voicelogin.js";
+test("spoken phone numbers: separators, transliterated digit words, English homophones, split in two parts", () => {
+  assert.equal(spokenPhone("98765-43210"), "9876543210");
+  assert.equal(spokenPhone("+91 98765 43210"), "9876543210");
+  assert.equal(spokenPhone("नाइन एट सेवन सिक्स फाइव फोर थ्री टू वन ज़ीरो"), "9876543210");
+  assert.equal(spokenPhone("నైన్ ఎయిట్ సెవెన్ సిక్స్ ఫైవ్ ఫోర్ త్రీ టూ వన్ జీరో"), "9876543210");
+  assert.equal(spokenPhone("nine eight seven six five four three two one oh"), "9876543210");
+  assert.equal(phoneFromDigits(spokenDigits("98765") + spokenDigits("43210")), "9876543210");
+});

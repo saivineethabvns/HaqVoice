@@ -10,7 +10,7 @@ import { useWorker } from "../worker";
 import { SpeakButton } from "../assist";
 import { speak, stopSpeaking, listenOnce, loadVoiceConfig, voiceSupported } from "../speech";
 import { parseYesNo } from "../../lib/parser";
-import { spokenPhone, spokenPin, readDigits, VOICE_LOGIN } from "../../lib/voicelogin";
+import { spokenPhone, spokenPin, spokenDigits, phoneFromDigits, readDigits, VOICE_LOGIN } from "../../lib/voicelogin";
 import { MicIcon } from "../icons";
 
 export default function LoginPage() {
@@ -58,14 +58,25 @@ export default function LoginPage() {
     stopRef.current = false;
     setError("");
     const ask = async (step, msg) => { setVoice({ step, prompt: msg[lang], heard: "" }); await speak(msg[lang], recog); };
-    const hear = (step) => listenOnce(recog, (txt) => setVoice((v) => (v ? { ...v, heard: step === "phone" ? txt : "" } : v))).then((r) => r.text).catch(() => "");
+    const heard = (step) => listenOnce(recog, (txt) => setVoice((v) => (v ? { ...v, heard: step === "phone" ? txt : "" } : v))).catch((e) => ({ text: "", alternatives: [], error: e?.message || "error" }));
+    const hear = (step) => heard(step).then((r) => r.text);
     const end = async (msg) => { setVoice(null); if (msg) { setError(msg[lang]); await speak(msg[lang], recog); } };
 
     let num = null;
-    for (let tries = 0; tries < 3 && !num && !stopRef.current; tries++) {
-      await ask("phone", tries ? VOICE_LOGIN.badPhone : VOICE_LOGIN.askPhone);
-      const p = spokenPhone(await hear("phone"));
-      if (!p || stopRef.current) continue;
+    let partial = ""; // digits heard so far, in case the number was said in two parts with a pause between
+    for (let tries = 0; tries < 4 && !num && !stopRef.current; tries++) {
+      await ask("phone", tries === 0 ? VOICE_LOGIN.askPhone : partial ? VOICE_LOGIN.moreDigits(partial.length) : VOICE_LOGIN.badPhone);
+      const r = await heard("phone");
+      if (stopRef.current) break;
+      // The microphone itself failed (blocked, no device, language unsupported): say so instead of "number not understood".
+      if (r.error) { setVoice(null); const m = /not-allowed|service-not-allowed|permission|denied/i.test(r.error) ? VOICE_LOGIN.micBlocked : VOICE_LOGIN.micError; await end(m); return; }
+      if (!r.text.trim()) { partial = ""; await ask("phone", VOICE_LOGIN.silent); continue; } // heard nothing at all: just ask again
+      // Try what was heard, then the recogniser's other guesses.
+      const guesses = [r.text, ...(r.alternatives ?? [])];
+      let p = null;
+      for (const g of guesses) { p = spokenPhone(g) ?? phoneFromDigits(partial + spokenDigits(g)); if (p) break; }
+      if (!p) { const d = spokenDigits(r.text); partial = d.length && d.length < 10 ? partial + d : ""; if (partial.length >= 10) partial = ""; continue; }
+      partial = "";
       await ask("phone", VOICE_LOGIN.confirmPhone(readDigits(p)));
       if (parseYesNo(await hear("phone")) === "yes") num = p;
     }
